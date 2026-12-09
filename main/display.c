@@ -193,7 +193,12 @@ static void fill_margin(int y, int h) {
     }
 }
 
-void disp_grid(const grid_t *g) {
+typedef struct {
+    const uint16_t *pixels;
+    int x, y, width, height;
+} grid_sprite_t;
+
+static void disp_grid_frame(const grid_t *g, const grid_sprite_t *sprite) {
     if (!s_ready) return;
     xSemaphoreTake(s_lock, portMAX_DELAY);
     fill_margin(0, TOPM);
@@ -222,7 +227,18 @@ void disp_grid(const grid_t *g) {
                 for (int k = 0; k < len; k++)
                     put_tile(b, x0 + k * cw, (unsigned char)t[s + k], BIGPX, fg, bg, sub * ROWPX, ROWPX);
             }
-            push(TOPM + rr * ROWPX, ROWPX);
+            const int band_y = TOPM + rr * ROWPX;
+            if (sprite) {
+                const int first_y = sprite->y > band_y ? sprite->y : band_y;
+                const int sprite_end = sprite->y + sprite->height;
+                const int end_y = sprite_end < band_y + ROWPX ? sprite_end : band_y + ROWPX;
+                for (int y = first_y; y < end_y; y++) {
+                    memcpy(b + (y - band_y) * W + sprite->x,
+                           sprite->pixels + (y - sprite->y) * sprite->width,
+                           (size_t)sprite->width * sizeof(*b));
+                }
+            }
+            push(band_y, ROWPX);
         }
         if (big) r++;
     }
@@ -235,6 +251,8 @@ void disp_grid(const grid_t *g) {
     xSemaphoreGive(s_done);
     xSemaphoreGive(s_lock);
 }
+
+void disp_grid(const grid_t *g) { disp_grid_frame(g, NULL); }
 
 /* ------------------------------------------------------------ QR code */
 
@@ -281,14 +299,6 @@ void disp_qr(const uint8_t *qr, int qx, int qy, int px, int tx, int ty, int tsz,
 
 /* ------------------------------------------------------------ sprites */
 
-#if CONFIG_PS_S3_JC3248W535C
-// QSPI frames stream in order. The UI uses complete frames on this panel.
-void disp_sprite(const char *const rows[16], int bx, int by, int bw, int bh,
-                 int dx, int dy, int sc, int sparkle, int bg_pal) {
-    (void)rows; (void)bx; (void)by; (void)bw; (void)bh;
-    (void)dx; (void)dy; (void)sc; (void)sparkle; (void)bg_pal;
-}
-#else
 static uint16_t sprite_color(char c) {
     switch (c) {
     case 'K': return 0x2108;   // outline (ink)
@@ -304,9 +314,14 @@ static uint16_t sprite_color(char c) {
     }
 }
 
-void disp_sprite(const char *const rows[16], int bx, int by, int bw, int bh,
+void disp_sprite(const grid_t *g, const char *const rows[16], int bx, int by, int bw, int bh,
                  int dx, int dy, int sc, int sparkle, int bg_pal) {
     if (!s_ready || bw <= 0 || bh <= 0) return;
+#if CONFIG_PS_S3_JC3248W535C
+    if (!g || bx < 0 || by < 0 || bx + bw > W || by + bh > H - TOUCH_FOOTER_HEIGHT) return;
+#else
+    (void)g;
+#endif
     uint16_t *buf = malloc((size_t)bw * bh * 2);
     if (!buf) return;
     uint16_t bg = sw(PAL[bg_pal]);
@@ -344,6 +359,11 @@ void disp_sprite(const char *const rows[16], int bx, int by, int bw, int bh,
             }
         }
     }
+#if CONFIG_PS_S3_JC3248W535C
+    // Compose the sprite into full-width strips on the originating grid.
+    const grid_sprite_t sprite = {.pixels = buf, .x = bx, .y = by, .width = bw, .height = bh};
+    disp_grid_frame(g, &sprite);
+#else
     xSemaphoreTake(s_lock, portMAX_DELAY);
     xSemaphoreTake(s_done, portMAX_DELAY);
 #if RAW_DCS
@@ -355,10 +375,9 @@ void disp_sprite(const char *const rows[16], int bx, int by, int bw, int bh,
     xSemaphoreTake(s_done, portMAX_DELAY);   // wait for the DMA before freeing
     xSemaphoreGive(s_done);
     xSemaphoreGive(s_lock);
+#endif
     free(buf);
 }
-
-#endif
 
 /* ------------------------------------------------------------ orientation */
 

@@ -324,7 +324,7 @@ static void lay_render(void) {
 /* ------------------------------------------------------------ screens */
 
 static void idle_sprite(const char *const *f) {
-    disp_sprite(f, IDLE_SPR_X, IDLE_SPR_Y, 16 * IDLE_SPR_SC, 16 * IDLE_SPR_SC, 0, 0, IDLE_SPR_SC, 0, P_WHITE);
+    disp_sprite(&G, f, IDLE_SPR_X, IDLE_SPR_Y, 16 * IDLE_SPR_SC, 16 * IDLE_SPR_SC, 0, 0, IDLE_SPR_SC, 0, P_WHITE);
 }
 
 #if MASCOT_ANIM
@@ -334,11 +334,11 @@ static void blink_task(void *arg) {
         vTaskDelay(pdMS_TO_TICKS(3000 + (esp_random() % 3000)));
         if (!s_disp || s_modal || !s_idle_visible) continue;
         UI_LOCK();
-        if (s_idle_visible) idle_sprite(SIGNY_BLINK);
+        if (s_idle_visible && !s_modal) idle_sprite(SIGNY_BLINK);
         UI_UNLOCK();
         vTaskDelay(pdMS_TO_TICKS(140));
         UI_LOCK();
-        if (s_idle_visible) idle_sprite(SIGNY_OPEN);
+        if (s_idle_visible && !s_modal) idle_sprite(SIGNY_OPEN);
         UI_UNLOCK();
     }
 }
@@ -362,14 +362,14 @@ void ui_init(uint8_t orientation) {
     if (s_disp) {
         int w = 16 * SPLASH_SC, x = (LCD_W - w) / 2;
 #if MASCOT_ANIM
-        disp_sprite(SIGNY_OPEN, x, SPLASH_Y, w, w, 0, 0, SPLASH_SC, 0, P_WHITE);
+        disp_sprite(&G, SIGNY_OPEN, x, SPLASH_Y, w, w, 0, 0, SPLASH_SC, 0, P_WHITE);
         vTaskDelay(pdMS_TO_TICKS(500));
-        disp_sprite(SIGNY_BLINK, x, SPLASH_Y, w, w, 0, 0, SPLASH_SC, 0, P_WHITE);
+        disp_sprite(&G, SIGNY_BLINK, x, SPLASH_Y, w, w, 0, 0, SPLASH_SC, 0, P_WHITE);
         vTaskDelay(pdMS_TO_TICKS(150));
-        disp_sprite(SIGNY_HAPPY, x, SPLASH_Y, w, w, 0, 0, SPLASH_SC, 0, P_WHITE);
+        disp_sprite(&G, SIGNY_HAPPY, x, SPLASH_Y, w, w, 0, 0, SPLASH_SC, 0, P_WHITE);
         xTaskCreate(blink_task, "blink", 6144, NULL, 2, NULL);
 #else
-        disp_sprite(SIGNY_HAPPY, x, SPLASH_Y, w, w, 0, 0, SPLASH_SC, 0, P_WHITE);
+        disp_sprite(&G, SIGNY_HAPPY, x, SPLASH_Y, w, w, 0, 0, SPLASH_SC, 0, P_WHITE);
 #endif
     }
 }
@@ -490,14 +490,14 @@ void ui_celebrate(const char *l1, const char *l2) {
 #if MASCOT_ANIM
     for (size_t i = 0; i < sizeof(SEQ) / sizeof(SEQ[0]); i++) {
         UI_LOCK();
-        disp_sprite(SEQ[i].f, bx, by, bw, bh, pad, pad + (SEQ[i].up ? 0 : jump), sc, SEQ[i].sp, P_LAV);
+        disp_sprite(&G, SEQ[i].f, bx, by, bw, bh, pad, pad + (SEQ[i].up ? 0 : jump), sc, SEQ[i].sp, P_LAV);
         UI_UNLOCK();
         vTaskDelay(pdMS_TO_TICKS(SEQ[i].ms));
     }
 #else
     (void)SEQ;
     UI_LOCK();
-    disp_sprite(SIGNY_HAPPY, bx, by, bw, bh, pad, pad + jump, sc, 1, P_LAV);   // static, smiling
+    disp_sprite(&G, SIGNY_HAPPY, bx, by, bw, bh, pad, pad + jump, sc, 1, P_LAV);   // static, smiling
     UI_UNLOCK();
     vTaskDelay(pdMS_TO_TICKS(2000));
 #endif

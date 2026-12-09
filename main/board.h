@@ -19,11 +19,19 @@
 #endif
 #define IDLE_SPR_SC 3
 #define IDLE_SPR_X (LCD_W - 66)
+#if CONFIG_PS_S3_JC3248W535C
+#define IDLE_SPR_Y 192
+#else
 #define IDLE_SPR_Y 54
+#endif
 #define SPLASH_SC 4
 #define SPLASH_Y 62
 #define CELEB_SC 3
+#if CONFIG_PS_S3_JC3248W535C
+#define MASCOT_ANIM 1
+#else
 #define MASCOT_ANIM 0
+#endif
 #elif CONFIG_PS_BOARD_C3_SPOTPEAR_144
 // 128x128 ST7735: 16x16 tiles of 8x8 drawn at 1x
 #define LCD_W   128

@@ -2,6 +2,19 @@
 
 Protótipo baseado no PokeSigner v0.9.0, revisão `82d2608`. Este pacote contém o código-fonte e um perfil de referência para 320 × 480 ou 480 × 320. Confira o esquema da sua placa antes de gravar. O perfil usa touch, Bluetooth LE e QR na tela, sem câmera e sem iniciar Wi-Fi.
 
+## Guition JC3248W535C_I_Y
+
+No instalador, selecione **JC3248W535C_I_Y**. Esse perfil usa o AXS15231B em QSPI e o touch capacitivo em I²C 0x3B, orientação 320 × 480 e flash de 16 MB. O leitor integrado usa SDMMC de um bit. A seção seguinte descreve a opção genérica ST7796S + FT6x36.
+
+Para compilar o perfil Guition em uma pasta separada:
+
+```sh
+idf.py -B build-jc -D SDKCONFIG=sdkconfig.jc -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.jc3248w535c.defaults" set-target esp32s3
+idf.py -B build-jc build
+```
+
+[Especificação do fabricante](https://www.guition.com/icms/upload/fb081940d6fc11f09850077a33e1404f/FTPData/UEditor/file/2026121/1768961095054/JC3248W535%20Specifications-EN.pdf)
+
 ## Placa e controladores
 
 Edite `main/board_config.h`. Os GPIO abaixo são um **exemplo de ligação para módulos separados**, sujeito ao esquema e à pinagem da placa.

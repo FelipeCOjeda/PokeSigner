@@ -23,6 +23,10 @@ config PS_BOARD_S3_TOUCH
     depends on IDF_TARGET_ESP32S3
 endchoice
 
+config PS_S3_JC3248W535C
+    bool "Guition JC3248W535C_I_Y (AXS15231B QSPI + touch)"
+    depends on PS_BOARD_S3_TOUCH
+
 config PS_REJECT_GPIO
     int "GPIO de um botao extra de rejeitar (-1 = nenhum)"
     default 10 if PS_BOARD_C3_SPOTPEAR_144

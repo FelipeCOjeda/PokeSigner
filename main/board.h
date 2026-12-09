@@ -12,7 +12,11 @@
 #define TOUCH_FOOTER_HEIGHT 48
 #define GH ((LCD_H - TOUCH_FOOTER_HEIGHT) / TPX)
 #define LCD_ST7735 0
+#if CONFIG_PS_S3_JC3248W535C
+#define BOARD_NAME "JC3248W535C_I_Y"
+#else
 #define BOARD_NAME "ESP32-S3 touch"
+#endif
 #define IDLE_SPR_SC 3
 #define IDLE_SPR_X (LCD_W - 66)
 #define IDLE_SPR_Y 54

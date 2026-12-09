@@ -40,3 +40,5 @@ Faça a configuração da carteira na tela touch. O S3 usa BLE para receber
 e devolver PSBT, touch para aprovar e QR para watch-only e PSBT assinada.
 O menu microSD verifica o cabeçalho. Use somente uma seed descartável
 durante os testes do protótipo.
+
+Para Guition JC3248W535C_I_Y, selecione a opção com o nome exato da placa.

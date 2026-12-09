@@ -15,7 +15,10 @@
 #include "esp_lcd_panel_vendor.h"
 #include <stdlib.h>
 
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_S3_JC3248W535C
+#include "jc3248w535c_lcd.h"
+#define PANEL_BL PS_S3_LCD_BL
+#elif CONFIG_PS_BOARD_S3_TOUCH
 #define PANEL_MOSI PS_S3_LCD_MOSI
 #define PANEL_SCLK PS_S3_LCD_SCLK
 #define PANEL_CS PS_S3_LCD_CS
@@ -32,7 +35,7 @@
 #define PANEL_BL CONFIG_PS_LCD_BL
 #define PANEL_HZ ((LCD_ST7735 ? 27 : 40) * 1000000)
 #endif
-#define RAW_DCS (LCD_ST7735 || CONFIG_PS_BOARD_S3_TOUCH)
+#define RAW_DCS (LCD_ST7735 || (CONFIG_PS_BOARD_S3_TOUCH && !CONFIG_PS_S3_JC3248W535C))
 
 #if (CONFIG_PS_BOARD_S3_TOUCH && PS_S3_LCD_BGR) || (!CONFIG_PS_BOARD_S3_TOUCH && CONFIG_PS_LCD_BGR)
 #define BGR_BIT 0x08
@@ -79,7 +82,7 @@ static const uint8_t TILES[32][8] = {
 };
 
 static esp_lcd_panel_io_handle_t s_io;
-#if !RAW_DCS
+#if !RAW_DCS && !CONFIG_PS_S3_JC3248W535C
 static esp_lcd_panel_handle_t s_panel;   // ST7789 only
 #endif
 static SemaphoreHandle_t s_done, s_lock;
@@ -119,9 +122,24 @@ static void dcs_window(int x0, int y0, int x1, int y1) {
 }
 #endif
 
+#if CONFIG_PS_S3_JC3248W535C
+static esp_err_t jc_command(uint8_t cmd, const void *data, size_t size) {
+    return esp_lcd_panel_io_tx_param(s_io, (0x02u << 24) | ((uint32_t)cmd << 8), data, size);
+}
+#endif
+
 static void push(int y, int h) {
     xSemaphoreTake(s_done, portMAX_DELAY);  // previous transfer finished
-#if RAW_DCS
+#if CONFIG_PS_S3_JC3248W535C
+    const uint8_t columns[] = {0, 0, (W - 1) >> 8, (W - 1) & 255};
+    esp_err_t err = jc_command(0x2a, columns, sizeof(columns));
+    if (err == ESP_OK) {
+        const int cmd = (0x32u << 24) | ((y == 0 ? 0x2cu : 0x3cu) << 8);
+        err = esp_lcd_panel_io_tx_color(s_io, cmd, s_band[s_cur], (size_t)W * h * 2);
+    }
+    // A failed frame must not leave an earlier confirmation screen interactive.
+    if (err != ESP_OK) abort();
+#elif RAW_DCS
     dcs_window(0, y, W - 1, y + h - 1);
     esp_lcd_panel_io_tx_color(s_io, 0x2C, s_band[s_cur], (size_t)W * h * 2);
 #else
@@ -228,8 +246,13 @@ void disp_qr(const uint8_t *qr, int qx, int qy, int px, int tx, int ty, int tsz,
     int n = qrcodegen_getSize(qr);
     const uint16_t wht = 0xFFFF, blk = 0x0000, ink = sw(PAL[P_INK]);
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    for (int y0 = 0; y0 < H; y0 += ROWPX) {
-        int h = H - y0 < ROWPX ? H - y0 : ROWPX;
+#if CONFIG_PS_BOARD_S3_TOUCH
+    const int image_height = H - TOUCH_FOOTER_HEIGHT;
+#else
+    const int image_height = H;
+#endif
+    for (int y0 = 0; y0 < image_height; y0 += ROWPX) {
+        int h = image_height - y0 < ROWPX ? image_height - y0 : ROWPX;
         uint16_t *b = s_band[s_cur];
         for (int y = 0; y < h; y++) {
             int Y = y0 + y, my = Y >= qy ? (Y - qy) / px : n;
@@ -258,6 +281,14 @@ void disp_qr(const uint8_t *qr, int qx, int qy, int px, int tx, int ty, int tsz,
 
 /* ------------------------------------------------------------ sprites */
 
+#if CONFIG_PS_S3_JC3248W535C
+// QSPI frames stream in order. The UI uses complete frames on this panel.
+void disp_sprite(const char *const rows[16], int bx, int by, int bw, int bh,
+                 int dx, int dy, int sc, int sparkle, int bg_pal) {
+    (void)rows; (void)bx; (void)by; (void)bw; (void)bh;
+    (void)dx; (void)dy; (void)sc; (void)sparkle; (void)bg_pal;
+}
+#else
 static uint16_t sprite_color(char c) {
     switch (c) {
     case 'K': return 0x2108;   // outline (ink)
@@ -327,12 +358,16 @@ void disp_sprite(const char *const rows[16], int bx, int by, int bw, int bh,
     free(buf);
 }
 
+#endif
+
 /* ------------------------------------------------------------ orientation */
 
 void disp_set_orientation(uint8_t o) {
     if (!s_ready) return;
     o &= 3;
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_S3_JC3248W535C
+    (void)o;
+#elif CONFIG_PS_BOARD_S3_TOUCH
     // Fixed at build time so the pixel geometry and touch always agree.
     const uint8_t m = (PS_S3_LANDSCAPE ? 0x60 : 0x00) | BGR_BIT;
     xSemaphoreTake(s_done, portMAX_DELAY);
@@ -390,7 +425,7 @@ static void st7735_init(void) {
 }
 #endif
 
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_BOARD_S3_TOUCH && !CONFIG_PS_S3_JC3248W535C
 static void st7796_init(void) {
     if (PANEL_RST >= 0) {
         gpio_set_level(PANEL_RST, 0);
@@ -418,6 +453,37 @@ int disp_init(uint8_t orientation) {
         gpio_config(&bl);
         gpio_set_level(PANEL_BL, 0);
     }
+#if CONFIG_PS_S3_JC3248W535C
+    const spi_bus_config_t bus = {
+        .sclk_io_num = PS_S3_LCD_SCLK,
+        .data0_io_num = PS_S3_LCD_D0, .data1_io_num = PS_S3_LCD_D1,
+        .data2_io_num = PS_S3_LCD_D2, .data3_io_num = PS_S3_LCD_D3,
+        .data4_io_num = -1, .data5_io_num = -1, .data6_io_num = -1, .data7_io_num = -1,
+        .max_transfer_sz = W * ROWPX * 2,
+    };
+    const esp_lcd_panel_io_spi_config_t ioc = {
+        .cs_gpio_num = PS_S3_LCD_CS, .dc_gpio_num = -1,
+        .spi_mode = 3, .pclk_hz = PS_S3_LCD_HZ, .trans_queue_depth = 2,
+        .on_color_trans_done = on_done, .lcd_cmd_bits = 32, .lcd_param_bits = 8,
+        .flags.quad_mode = true,
+    };
+    if (spi_bus_initialize(SPI2_HOST, &bus, SPI_DMA_CH_AUTO) != ESP_OK ||
+        esp_lcd_new_panel_io_spi((esp_lcd_spi_bus_handle_t)SPI2_HOST, &ioc, &s_io) != ESP_OK)
+        return -1;
+    if (jc_command(0x01, NULL, 0) != ESP_OK) return -1;
+    vTaskDelay(pdMS_TO_TICKS(150));
+    if (jc_command(0x11, NULL, 0) != ESP_OK) return -1;
+    vTaskDelay(pdMS_TO_TICKS(120));
+    if (jc_command(0x36, (const uint8_t[]){0x00}, 1) != ESP_OK ||
+        jc_command(0x3a, (const uint8_t[]){0x55}, 1) != ESP_OK) return -1;
+    for (size_t i = 0; i < sizeof(jc_lcd_init) / sizeof(jc_lcd_init[0]); i++) {
+        const esp_err_t err = jc_command(jc_lcd_init[i].command, jc_lcd_init[i].data, jc_lcd_init[i].size);
+        if (err != ESP_OK) return -1;
+        if (jc_lcd_init[i].delay_ms) vTaskDelay(pdMS_TO_TICKS(jc_lcd_init[i].delay_ms));
+    }
+    if (jc_command(0x29, NULL, 0) != ESP_OK) return -1;
+    s_ready = 1;
+#else
     spi_bus_config_t bus = {
         .sclk_io_num = PANEL_SCLK, .mosi_io_num = PANEL_MOSI,
         .miso_io_num = -1, .quadwp_io_num = -1, .quadhd_io_num = -1,
@@ -459,6 +525,7 @@ int disp_init(uint8_t orientation) {
 #endif
     esp_lcd_panel_disp_on_off(s_panel, true);
     s_ready = 1;
+#endif
 #endif
     disp_set_orientation(orientation);
     if (PANEL_BL >= 0) gpio_set_level(PANEL_BL, 1);

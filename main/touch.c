@@ -2,6 +2,7 @@
 #if CONFIG_PS_BOARD_S3_TOUCH
 #include "board.h"
 #include "driver/i2c_master.h"
+#include <stdio.h>
 
 static i2c_master_dev_handle_t device;
 
@@ -15,14 +16,21 @@ int touch_init(void) {
         .glitch_ignore_cnt = 7,
         .flags.enable_internal_pullup = true,
     };
-    if (i2c_new_master_bus(&config, &bus) != ESP_OK) return -1;
+    esp_err_t err = i2c_new_master_bus(&config, &bus);
+    if (err != ESP_OK) {
+        printf("Touch I2C SDA=%d SCL=%d: %s\n", PS_S3_TOUCH_SDA, PS_S3_TOUCH_SCL, esp_err_to_name(err));
+        return -1;
+    }
     const i2c_device_config_t panel = {
         .dev_addr_length = I2C_ADDR_BIT_LEN_7,
         .device_address = PS_S3_TOUCH_ADDRESS,
         .scl_speed_hz = 100000,
     };
-    if (i2c_master_probe(bus, panel.device_address, 30) != ESP_OK ||
-        i2c_master_bus_add_device(bus, &panel, &device) != ESP_OK) {
+    err = i2c_master_probe(bus, panel.device_address, 100);
+    if (err == ESP_OK) err = i2c_master_bus_add_device(bus, &panel, &device);
+    if (err != ESP_OK) {
+        printf("Touch I2C 0x%02x SDA=%d SCL=%d: %s\n", PS_S3_TOUCH_ADDRESS,
+               PS_S3_TOUCH_SDA, PS_S3_TOUCH_SCL, esp_err_to_name(err));
         i2c_del_master_bus(bus);
         return -1;
     }
@@ -30,6 +38,19 @@ int touch_init(void) {
 }
 
 int touch_read(int *x, int *y) {
+#if CONFIG_PS_S3_JC3248W535C
+    const uint8_t request[] = {0xb5, 0xab, 0xa5, 0x5a, 0, 0, 0, 14, 0, 0, 0};
+    uint8_t data[14];
+    if (!device || i2c_master_transmit(device, request, sizeof(request), 30) != ESP_OK ||
+        i2c_master_receive(device, data, sizeof(data), 30) != ESP_OK) return -1;
+    const int count = data[1];
+    if (count == 0) return 0;
+    if (count != 1) return -1;
+    if ((data[2] >> 6) == 1) return 0; // explicit lift event
+    if ((data[2] >> 6) == 3) return -1;
+    const int raw_x = ((data[2] & 0x0f) << 8) | data[3];
+    const int raw_y = ((data[4] & 0x0f) << 8) | data[5];
+#else
     const uint8_t reg = 0x02;
     uint8_t data[5];
     if (!device || i2c_master_transmit_receive(device, &reg, 1, data, sizeof(data), 30) != ESP_OK)
@@ -39,6 +60,7 @@ int touch_read(int *x, int *y) {
     if (count != 1) return -1;
     const int raw_x = ((data[1] & 0x0f) << 8) | data[2];
     const int raw_y = ((data[3] & 0x0f) << 8) | data[4];
+#endif
     *x = PS_S3_TOUCH_SWAP ? raw_y : raw_x;
     *y = PS_S3_TOUCH_SWAP ? raw_x : raw_y;
     if (*x >= LCD_W || *y >= LCD_H) return -1;

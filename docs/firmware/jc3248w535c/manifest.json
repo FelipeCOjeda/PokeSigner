@@ -1,0 +1,25 @@
+{
+  "name": "PokeSigner (Guition JC3248W535C_I_Y)",
+  "version": "0.9.0",
+  "new_install_prompt_erase": false,
+  "new_install_improv_wait_time": 0,
+  "builds": [
+    {
+      "chipFamily": "ESP32-S3",
+      "parts": [
+        {
+          "path": "bootloader.bin",
+          "offset": 0
+        },
+        {
+          "path": "partition-table.bin",
+          "offset": 32768
+        },
+        {
+          "path": "pokesigner.bin",
+          "offset": 65536
+        }
+      ]
+    }
+  ]
+}

@@ -346,7 +346,8 @@ void ui_init(uint8_t orientation) {
     s_ui = xSemaphoreCreateMutex();
     s_disp = disp_init(orientation) == 0;
 #if CONFIG_PS_BOARD_S3_TOUCH
-    s_disp = s_disp && touch_init() == 0;
+    if (!s_disp) printf("Falha ao iniciar o LCD do perfil %s.\n", BOARD_NAME);
+    else s_disp = touch_init() == 0;
 #endif
     s_remote = xQueueCreate(4, sizeof(remote_ev_t));
     lay_begin();

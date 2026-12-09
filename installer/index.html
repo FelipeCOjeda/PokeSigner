@@ -100,6 +100,8 @@
         <span><b class="px">ESP32-C3</b><br>Spotpear ESP32-C3 LCD 1.44<br><small>tela 1,44" 128×128 · 3 botões</small></span></label>
       <label class="board"><input type="radio" name="board" value="tdisplay">
         <span><b class="px">ESP32</b><br>LilyGO T-Display 1.14<br><small>tela 1,14" 240×135 · 2 botões</small></span></label>
+      <label class="board"><input type="radio" name="board" value="jc3248w535c">
+        <span><b class="px">JC3248W535C_I_Y</b><br>Guition ESP32-S3 touch 3,5″<br><small>AXS15231B QSPI + touch I²C · 320 × 480</small></span></label>
       <label class="board"><input type="radio" name="board" value="s3-touch">
         <span><b class="px">ESP32-S3 TOUCH</b><br>Perfil de referência para tela 3,5″<br><small>ST7796S SPI + FT6x36 I²C · 480 × 320</small></span></label>
     </div>
@@ -288,18 +290,20 @@
   if (!("serial" in navigator)) $("unsupported").style.display = "block";
 
   const HINTS = {
+    jc3248w535c: "Guition JC3248W535C_I_Y: tela e touch AXS15231B. Revise no touch e segure OK por 2 s para aprovar.",
     "s3-touch": "ESP32-S3: revise no touch e segure OK por 2 s na última página.",
     c6: "ESP32-C6: aprovar = segurar BOOT 2 s (ou o código no celular).",
     tdisplay: "T-Display: um botão (GPIO35) avança; o outro (GPIO0) avança e, segurado 2 s na última tela, aprova. O código no celular também aprova.",
     c3: "ESP32-C3: dois botões (BOOT/GPIO9 e GPIO8) avançam e, segurados 2 s na última tela, aprovam; o terceiro (GPIO10) rejeita. O código no celular também aprova."
   };
   function setBoard(b) {
-    const touch = b === "s3-touch";
+    const reference = b === "s3-touch";
+    const touch = reference || b === "jc3248w535c";
     document.body.classList.toggle("s3-touch", touch);
-    $("s3Compatibility").hidden = !touch;
+    $("s3Compatibility").hidden = !reference;
     $("s3Guide").hidden = !touch;
     $("s3PinoutChecked").checked = false;
-    $("installBtn").hidden = touch;
+    $("installBtn").hidden = reference;
     $("installBtn").setAttribute("manifest", "firmware/" + b + "/manifest.json");
     $("boardHint").textContent = HINTS[b];
     try { localStorage.setItem("ps_board", b); } catch (_) {}

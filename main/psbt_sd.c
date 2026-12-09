@@ -5,12 +5,30 @@
 #include "driver/spi_master.h"
 #include "esp_vfs_fat.h"
 #include "sdmmc_cmd.h"
+#if CONFIG_PS_S3_JC3248W535C
+#include "driver/sdmmc_host.h"
+#endif
 #include <stdio.h>
 #include <string.h>
 
 #define PS_SD_ROOT "/psbtsd"
 
 int psbt_sd_inspect(void) {
+    const esp_vfs_fat_sdmmc_mount_config_t config = {
+        .format_if_mount_failed = false,
+        .max_files = 1,
+    };
+    sdmmc_card_t *card = NULL;
+#if CONFIG_PS_S3_JC3248W535C
+    const sdmmc_host_t host = SDMMC_HOST_DEFAULT();
+    const sdmmc_slot_config_t slot = {
+        .clk = PS_S3_SD_CLK, .cmd = PS_S3_SD_CMD, .d0 = PS_S3_SD_D0,
+        .d1 = -1, .d2 = -1, .d3 = -1, .d4 = -1, .d5 = -1, .d6 = -1, .d7 = -1,
+        .cd = SDMMC_SLOT_NO_CD, .wp = SDMMC_SLOT_NO_WP, .width = 1,
+        .flags = SDMMC_SLOT_FLAG_INTERNAL_PULLUP,
+    };
+    const esp_err_t mounted = esp_vfs_fat_sdmmc_mount(PS_SD_ROOT, &host, &slot, &config, &card);
+#else
     const spi_bus_config_t bus = {
         .mosi_io_num = PS_S3_SD_MOSI,
         .miso_io_num = PS_S3_SD_MISO,
@@ -26,13 +44,10 @@ int psbt_sd_inspect(void) {
     sdspi_device_config_t slot = SDSPI_DEVICE_CONFIG_DEFAULT();
     slot.host_id = SPI3_HOST;
     slot.gpio_cs = PS_S3_SD_CS;
-    const esp_vfs_fat_sdmmc_mount_config_t config = {
-        .format_if_mount_failed = false,
-        .max_files = 1,
-    };
-    sdmmc_card_t *card = NULL;
+    const esp_err_t mounted = esp_vfs_fat_sdspi_mount(PS_SD_ROOT, &host, &slot, &config, &card);
+#endif
     int result = -1;
-    if (esp_vfs_fat_sdspi_mount(PS_SD_ROOT, &host, &slot, &config, &card) == ESP_OK) {
+    if (mounted == ESP_OK) {
         FILE *input = fopen(PS_SD_ROOT "/unsigned.psbt", "rb");
         if (input) {
             unsigned char header[5];
@@ -49,7 +64,9 @@ int psbt_sd_inspect(void) {
         }
         esp_vfs_fat_sdcard_unmount(PS_SD_ROOT, card);
     }
+#if !CONFIG_PS_S3_JC3248W535C
     spi_bus_free(SPI3_HOST);
+#endif
     return result;
 }
 #endif

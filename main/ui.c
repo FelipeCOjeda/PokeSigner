@@ -107,6 +107,11 @@ static int touch_action(int hold_ms, int timeout_ms, int (*abort_cb)(void), int 
             armed = 1;
             held_zone = 0;
         } else if (armed && !held_zone) {
+#if CONFIG_PS_S3_JC3248W535C
+            // Register menu choices on contact. Each new picker waits for a
+            // clean release before accepting another option, including after redraw.
+            if (choice_count && zone >= 4) return 10 + zone - 4;
+#endif
             held_zone = zone;
             down = now;
         }

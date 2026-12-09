@@ -65,6 +65,8 @@
   .board b { font-size:11px; color: var(--pur); }
   .board:has(input:checked) { background:#ece9fb; box-shadow: 4px 4px 0 var(--ink); }
   .grille { text-align:right; margin-top: 10px; } .grille i { display:inline-block; width:44px; height:6px; background:#c79a00; border-radius:3px; margin:4px 3px; transform: rotate(-30deg); }
+  [hidden] { display: none !important; }
+  body.s3-touch .legacy-board-only { display: none !important; }
 </style>
 </head>
 <body>
@@ -88,8 +90,8 @@
     <h2 class="px"><span class="n">&#9654;</span> 1. GRAVAR FIRMWARE</h2>
     <ol>
       <li>Ligue a placa no computador pelo cabo USB-C (precisa ser um cabo de <b>dados</b>).</li>
-      <li>Escolha a sua placa abaixo, clique em <b>Instalar</b> e escolha a porta <i>“USB JTAG/serial debug unit”</i> (C6/C3) ou <i>“USB Single Serial”/CH9102/CP2104</i> (T-Display).</li>
-      <li>Aceite apagar a memória. A gravação leva cerca de 1 minuto.</li>
+      <li>Escolha a sua placa abaixo, clique em <b>Instalar</b> e escolha a porta <i>“USB JTAG/serial debug unit”</i> (C6/C3/S3) ou <i>“USB Single Serial”/CH9102/CP2104</i> (T-Display).</li>
+      <li>Se seu modelo oferecer apagar a memória, preserve o backup antes de escolher essa opção.</li>
     </ol>
     <div class="boards">
       <label class="board"><input type="radio" name="board" value="c6" checked>
@@ -98,8 +100,19 @@
         <span><b class="px">ESP32-C3</b><br>Spotpear ESP32-C3 LCD 1.44<br><small>tela 1,44" 128×128 · 3 botões</small></span></label>
       <label class="board"><input type="radio" name="board" value="tdisplay">
         <span><b class="px">ESP32</b><br>LilyGO T-Display 1.14<br><small>tela 1,14" 240×135 · 2 botões</small></span></label>
+      <label class="board"><input type="radio" name="board" value="s3-touch">
+        <span><b class="px">ESP32-S3 TOUCH</b><br>Perfil de referência para tela 3,5″<br><small>ST7796S SPI + FT6x36 I²C · 480 × 320</small></span></label>
     </div>
     <p class="muted" id="boardHint"></p>
+    <div id="s3Compatibility" class="note" hidden>
+      <p>Compare os controladores e GPIO com o esquema da placa. O binário é para o perfil de referência em paisagem. Para outra ligação ou orientação, compile o projeto com os ajustes em <code>main/board_config.h</code>.</p>
+      <ul>
+        <li>LCD ST7796S SPI: MOSI 11, CLK 12, CS 10, DC 9, RST 8, BL 7.</li>
+        <li>Touch FT6x36 I²C 0x38: SDA 4, SCL 5.</li>
+        <li>microSD SPI: MOSI 16, MISO 17, CLK 18, CS 15.</li>
+      </ul>
+      <label><input type="checkbox" id="s3PinoutChecked"> Conferi os controladores e a pinagem da minha placa.</label>
+    </div>
     <esp-web-install-button id="installBtn" manifest="firmware/c6/manifest.json">
       <button slot="activate">Instalar PokeSigner</button>
       <span slot="unsupported">Navegador sem Web Serial — use Chrome ou Edge no computador.</span>
@@ -108,7 +121,18 @@
     <p class="muted"><b>Para atualizar uma placa que já tem o PokeSigner</b> (ou se a gravação não começar): segure o botão <b>BOOT</b>, aperte e solte <b>RESET</b>, solte <b>BOOT</b> e clique em Instalar. Por segurança, o firmware não deixa o computador reiniciar a placa sozinho.</p>
   </div>
 
-  <div class="card">
+  <div class="card" id="s3Guide" hidden>
+    <h2 class="px"><span class="n">&#9654;</span> 2. CONFIGURAR NA TELA TOUCH</h2>
+    <p>Use dados ou moedas para complementar a entropia do chip, anote as 24 palavras e confira o backup e a passphrase na própria placa. O BLE começa depois da configuração. Use uma seed descartável para testar este protótipo.</p>
+    <h3 class="px">WATCH-ONLY E PSBT</h3>
+    <ul>
+      <li>Segure <b>OK</b> na tela inicial para acessar o menu BIP84/BIP86 e abrir os QRs watch-only.</li>
+      <li>Para assinar via BLE, pareie usando o código da tela e envie a PSBT pelo app. Revise com <b>Avançar</b> e segure <b>OK</b> por 2 segundos na última página. <b>Voltar</b> cancela. A PSBT assinada volta pelo BLE e aparece em QR.</li>
+      <li>O teste de microSD identifica o cabeçalho de <code>unsigned.psbt</code>. A assinatura e a exportação pelo cartão ainda estão em scaffold.</li>
+    </ul>
+  </div>
+
+  <div class="card legacy-board-only">
     <h2 class="px"><span class="n">&#9654;</span> 2. CONFIGURAR SEED (NA PLACA)</h2>
     <p>A seed é criada <b>só no dispositivo</b>, pela tela e pelos botões. O computador não vê nem digita palavras ou passphrase: depois de gravar, pode desconectar o cabo e ligar a placa em qualquer carregador USB.</p>
     <ul>
@@ -189,7 +213,7 @@
 
   </div>
 
-  <div class="card">
+  <div class="card legacy-board-only">
     <h2 class="px"><span class="n">&#9654;</span> 3. USAR COM O CELULAR (APP SIGNY)</h2>
     <p>Com a seed configurada, a placa mostra o <b>ID</b> (fingerprint) e o nome <code>PokeSigner-XXXX</code>, e fica esperando o celular. Pode tirar do computador e ligar em qualquer carregador USB.</p>
     <ol>
@@ -225,7 +249,7 @@
     <p class="muted">Este instalador roda inteiro no seu navegador e não usa nenhum serviço externo: a biblioteca de gravação (esp-web-tools) e a fonte vêm junto com a página. Depois da primeira visita ele funciona sem internet.</p>
   </div>
 
-  <div class="card">
+  <div class="card legacy-board-only">
     <h2 class="px"><span class="n">&#9654;</span> 4. SPARROW, BLUEWALLET E SEM BLUETOOTH</h2>
     <h3 class="px">EXPORTAR A XPUB (QR)</h3>
     <ol>
@@ -264,17 +288,28 @@
   if (!("serial" in navigator)) $("unsupported").style.display = "block";
 
   const HINTS = {
+    "s3-touch": "ESP32-S3: revise no touch e segure OK por 2 s na última página.",
     c6: "ESP32-C6: aprovar = segurar BOOT 2 s (ou o código no celular).",
     tdisplay: "T-Display: um botão (GPIO35) avança; o outro (GPIO0) avança e, segurado 2 s na última tela, aprova. O código no celular também aprova.",
     c3: "ESP32-C3: dois botões (BOOT/GPIO9 e GPIO8) avançam e, segurados 2 s na última tela, aprovam; o terceiro (GPIO10) rejeita. O código no celular também aprova."
   };
   function setBoard(b) {
+    const touch = b === "s3-touch";
+    document.body.classList.toggle("s3-touch", touch);
+    $("s3Compatibility").hidden = !touch;
+    $("s3Guide").hidden = !touch;
+    $("s3PinoutChecked").checked = false;
+    $("installBtn").hidden = touch;
     $("installBtn").setAttribute("manifest", "firmware/" + b + "/manifest.json");
     $("boardHint").textContent = HINTS[b];
     try { localStorage.setItem("ps_board", b); } catch (_) {}
   }
+  $("s3PinoutChecked").addEventListener("change", (event) => {
+    $("installBtn").hidden = !event.target.checked;
+  });
   document.querySelectorAll('input[name=board]').forEach(r => r.addEventListener("change", () => setBoard(r.value)));
   let saved = "c6"; try { saved = localStorage.getItem("ps_board") || "c6"; } catch (_) {}
+  if (!Object.hasOwn(HINTS, saved)) saved = "c6";
   const radio = document.querySelector('input[name=board][value="' + saved + '"]');
   if (radio) radio.checked = true;
   setBoard(saved);

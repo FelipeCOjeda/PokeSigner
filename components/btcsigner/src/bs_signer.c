@@ -158,6 +158,29 @@ static int xpub_at(const uint32_t *path, size_t depth, int testnet, char *out, s
     return bs_base58check(ser, 78, out, outlen) ? BS_ERR_BUFFER : BS_OK;
 }
 
+int bs_signer_account_watch(int testnet, int taproot, uint32_t account, int format,
+                            char *out, size_t outlen) {
+    if (!g_ready || !out || !outlen || format < 0 || format > 3) return BS_ERR_BUFFER;
+    const uint32_t purpose = taproot ? 86 : 84, coin = testnet ? 1 : 0;
+    const uint32_t path[] = {H(purpose), H(coin), H(account)};
+    char xpub[120], origin[64];
+    const int err = xpub_at(path, 3, testnet, xpub, sizeof(xpub));
+    if (err) return err;
+    snprintf(origin, sizeof(origin), "%08" PRIx32 "/%" PRIu32 "h/%" PRIu32 "h/%" PRIu32 "h",
+             g_fp, purpose, coin, account);
+    int n;
+    if (format == 0) n = snprintf(out, outlen, "%s", xpub);
+    else if (format == 1) n = snprintf(out, outlen, "[%s]%s", origin, xpub);
+    else {
+        char descriptor[240], checksum[9];
+        n = snprintf(descriptor, sizeof(descriptor), "%s([%s]%s/%d/*)",
+                     taproot ? "tr" : "wpkh", origin, xpub, format - 2);
+        if (n < 0 || (size_t)n >= sizeof(descriptor) || descsum(descriptor, checksum)) return BS_ERR_BUFFER;
+        n = snprintf(out, outlen, "%s#%s", descriptor, checksum);
+    }
+    return n >= 0 && (size_t)n < outlen ? BS_OK : BS_ERR_BUFFER;
+}
+
 /* ------------------------------------------------------------ UR crypto-account */
 
 static size_t cb_head(uint8_t *o, uint8_t major, uint64_t v) {   // canonical CBOR head

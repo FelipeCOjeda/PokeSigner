@@ -35,6 +35,9 @@ void bs_signer_wipe(void);
 uint32_t bs_signer_fingerprint(void);
 
 // JSON: {"fingerprint":"..","network":"..","wpkh":"<descriptor>","tr":"<descriptor>"}
+// Watch-only formats 0=xpub, 1=key origin + xpub, 2=receive, 3=change.
+int bs_signer_account_watch(int testnet, int taproot, uint32_t account, int format,
+                            char *out, size_t outlen);
 int bs_signer_get_info(int testnet, uint32_t account, char *out, size_t outlen);
 // UR crypto-account CBOR (one descriptor: BIP84 wpkh or BIP86 tr) for watch-only
 // wallets such as Sparrow and BlueWallet. cap >= 160.

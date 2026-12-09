@@ -33,6 +33,7 @@ void ui_msg(const char *title, const char *l1, const char *l2, uint16_t color);
 void ui_seed_words(const char *mnemonic);
 // Picker using only the device buttons (tap = next, hold = choose). Returns the chosen index.
 // Signed PSBT as a UR crypto-psbt QR (animated if needed) until a button press.
+void ui_qr_text(const char *value);
 void ui_qr_psbt(const uint8_t *psbt, size_t len, int (*abort_cb)(void));
 // Any UR (e.g. "CRYPTO-ACCOUNT") as QR with two side labels, until a button press.
 void ui_qr_ur(const char *type, const uint8_t *cbor, size_t len, const char *l1, const char *l2);

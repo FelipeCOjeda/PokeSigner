@@ -3,6 +3,7 @@
 // text so the same screens fit the C6 (20x10 tiles) and the C3 (16x16 tiles).
 // Works without a display (all screens no-op).
 #include "ui.h"
+#include "touch.h"
 #include "display.h"
 #include "bs_encode.h"
 #include "bs_bip39.h"
@@ -45,6 +46,9 @@ void ui_set_status_cb(void (*cb)(const char *)) { s_status_cb = cb; }
 static void status(const char *m) { if (s_status_cb) s_status_cb(m); }
 
 void ui_remote_event(uint8_t cmd, const uint8_t *payload, size_t len) {
+#if CONFIG_PS_BOARD_S3_TOUCH
+    if (cmd != CMD_CANCEL) { status("use a tela do dispositivo"); return; }
+#endif
     if (!s_remote) return;
     if (!s_reviewing) { status("nada para confirmar agora"); return; }
     remote_ev_t ev = {.cmd = cmd};
@@ -55,15 +59,80 @@ void ui_remote_event(uint8_t cmd, const uint8_t *payload, size_t len) {
 
 /* ------------------------------------------------------------ buttons */
 
+#if CONFIG_PS_BOARD_S3_TOUCH
+static int touch_zone(void) {
+    int x, y;
+    const int ret = touch_read(&x, &y);
+    if (ret <= 0) return ret;
+    if (y < LCD_H - TOUCH_FOOTER_HEIGHT) return -1;
+    return x * 3 / LCD_W + 1; // back/cancel, confirm/menu, next
+}
+
+static int touch_action(int hold_ms, int timeout_ms, int (*abort_cb)(void), int choice_count, remote_ev_t *remote) {
+    const int64_t t0 = esp_timer_get_time();
+    int armed = 0, held_zone = 0;
+    int64_t down = 0;
+    for (;;) {
+        if (abort_cb && abort_cb()) return BTN_TIMEOUT;
+        if (remote && s_remote && xQueueReceive(s_remote, remote, 0) == pdTRUE) return BTN_REMOTE;
+        const int64_t now = esp_timer_get_time();
+        if (timeout_ms > 0 && (now - t0) / 1000 >= timeout_ms) return BTN_TIMEOUT;
+        int zone;
+        if (choice_count) {
+            int x, y;
+            zone = touch_read(&x, &y);
+            if (zone > 0) {
+                if (y >= LCD_H - TOUCH_FOOTER_HEIGHT) zone = x * 3 / LCD_W + 1;
+                else {
+                    const int row = (y / TPX - 4);
+                    const int index = row >= 0 ? row / 3 * 2 + (x >= LCD_W / 2) : -1;
+                    const int local_col = x / TPX % (GW / 2);
+                    zone = index >= 0 && index < choice_count && local_col >= 1 &&
+                           local_col < GW / 2 - 1 ? index + 4 : -1;
+                }
+            }
+        } else {
+            zone = touch_zone();
+        }
+        if (zone < 0 || (zone > 0 && held_zone && zone != held_zone)) {
+            armed = 0;
+            held_zone = 0;
+        } else if (zone == 0) {
+            if (armed && held_zone && now - down >= 40000) {
+                if (held_zone >= 4) return 10 + held_zone - 4;
+                if (held_zone == 1) return BTN_REJECT;
+                if (held_zone == 2 && (now - down) / 1000 >= hold_ms) return BTN_LONG;
+                if (held_zone == 3) return BTN_SHORT;
+            }
+            armed = 1;
+            held_zone = 0;
+        } else if (armed && !held_zone) {
+            held_zone = zone;
+            down = now;
+        }
+        vTaskDelay(pdMS_TO_TICKS(20));
+    }
+}
+#endif
+
 static uint64_t gpio_bit(int g) { return g >= 0 ? (1ULL << (g & 63)) : 0; }
 static int lvl(int gpio) { return gpio >= 0 && gpio_get_level(gpio) == 0; }
 // main button (BOOT) or the optional "next" button behave the same
-static int pressed_main(void) { return lvl(BTN) || lvl(BTN_NXT); }
+static int pressed_main(void) {
+#if CONFIG_PS_BOARD_S3_TOUCH
+    return touch_zone() == 2;
+#else
+    return lvl(BTN) || lvl(BTN_NXT);
+#endif
+}
 static int pressed_rej(void) { return lvl(BTN_REJ); }
 
 // Waits for input. BTN_LONG if the main button is held >= hold_ms, BTN_SHORT for a
 // tap, BTN_REJECT for the reject button, BTN_REMOTE for a phone event (ev filled).
 static int wait_input(int hold_ms, int timeout_ms, int (*abort_cb)(void), remote_ev_t *ev) {
+#if CONFIG_PS_BOARD_S3_TOUCH
+    return touch_action(hold_ms, timeout_ms, abort_cb, 0, ev);
+#else
     int64_t t0 = esp_timer_get_time();
     while (pressed_main() || pressed_rej()) vTaskDelay(pdMS_TO_TICKS(10));
     for (;;) {
@@ -83,6 +152,7 @@ static int wait_input(int hold_ms, int timeout_ms, int (*abort_cb)(void), remote
         }
         vTaskDelay(pdMS_TO_TICKS(20));
     }
+#endif
 }
 
 int ui_button_down(void) { return pressed_main() || pressed_rej(); }
@@ -272,9 +342,12 @@ static void blink_task(void *arg) {
 void ui_init(uint8_t orientation) {
     gpio_config_t io = {.mode = GPIO_MODE_INPUT, .pull_up_en = GPIO_PULLUP_ENABLE};
     io.pin_bit_mask = gpio_bit(BTN) | gpio_bit(BTN_REJ) | gpio_bit(BTN_NXT);
-    gpio_config(&io);
+    if (io.pin_bit_mask) gpio_config(&io);
     s_ui = xSemaphoreCreateMutex();
     s_disp = disp_init(orientation) == 0;
+#if CONFIG_PS_BOARD_S3_TOUCH
+    s_disp = s_disp && touch_init() == 0;
+#endif
     s_remote = xQueueCreate(4, sizeof(remote_ev_t));
     lay_begin();
     box_t *b = lay_box(); b->fill = 1;
@@ -321,6 +394,9 @@ void ui_idle(ui_link_t link) {
     if (link == UI_USB) snprintf(b2, sizeof(b2), "BLUETOOTH OFF");
     else snprintf(b2, sizeof(b2), "BLE %s", sfx ? sfx + 1 : s_name);
     L_text(b, P_INK, b2);
+#if CONFIG_PS_BOARD_S3_TOUCH
+    L_text(b, P_PURPLE, "Segure OK: menu");
+#endif
     L_blank(b);
     if (link == UI_USB) L_text(b, P_PURPLE, T_ARROW " MODO CABO");
     else if (link == UI_SECURE) L_text(b, P_GREEN, T_ARROW " CONECTADO");
@@ -338,9 +414,15 @@ void ui_refresh_idle(void) { ui_idle(s_link); }
 
 void ui_passkey(uint32_t code) {
     if (!s_disp) return;
+#if CONFIG_PS_BOARD_S3_TOUCH
+    if (s_modal) return;
+#endif
     char c[8];
     snprintf(c, sizeof(c), "%06" PRIu32, code);
     UI_LOCK();
+#if CONFIG_PS_BOARD_S3_TOUCH
+    if (s_modal) { UI_UNLOCK(); return; }
+#endif
     lay_begin();
     box_t *b = lay_box(); b->fill = 1;
     L_text(b, P_PURPLE, "PAREAMENTO");
@@ -428,7 +510,11 @@ void ui_seed_words(const char *mnemonic) {
         words[n][k] = 0;
         if (k) n++;
     }
-    int per = GH - 4;              // borders + title + footer
+#if CONFIG_PS_BOARD_S3_TOUCH
+    int per = 4;
+#else
+    int per = GH - 4;
+#endif              // borders + title + footer
     if (per > 12) per = 12;
     int pages = (n + per - 1) / per;
     for (int pg = 0; pg < pages; pg++) {
@@ -448,7 +534,11 @@ void ui_seed_words(const char *mnemonic) {
         lay_render();
         UI_UNLOCK();
         memset(s_boxes, 0, sizeof(s_boxes));
+#if CONFIG_PS_BOARD_S3_TOUCH
+        while (touch_action(100000, 0, NULL, 0, NULL) != BTN_SHORT) {}
+#else
         ui_wait_button(100000, 0, NULL);
+#endif
     }
     memset(words, 0, sizeof(words));
     memset(&G, 0, sizeof(G));
@@ -462,6 +552,49 @@ void ui_seed_words(const char *mnemonic) {
 // hold ~0.7 s = choose, extra "reject" button (if any) = previous option.
 int ui_pick(const char *title, const char *info, const char *const *opts, int n, int start) {
     if (!s_disp || n <= 0) return -1;
+#if CONFIG_PS_BOARD_S3_TOUCH
+    const int rows = (GH - 4) / 3;
+    const int per_page = rows * 2;
+    int page = start >= 0 && start < n ? start / per_page : 0;
+    for (;;) {
+        const int first = page * per_page;
+        const int count = n - first < per_page ? n - first : per_page;
+        UI_LOCK();
+        s_idle_visible = 0;
+        g_clear();
+        for (int r = 0; r < GH; r++) {
+            for (int c = 0; c < GW; c++) {
+                G.ch[r][c] = ' ';
+                G.fg[r][c] = P_INK;
+                G.bg[r][c] = P_LAV;
+            }
+        }
+        for (int i = 0; title[i] && i < TW; i++) G.ch[0][i + 1] = title[i];
+        if (info) {
+            for (int i = 0; info[i] && i < TW * 2; i++) G.ch[1 + i / TW][1 + i % TW] = info[i];
+        }
+        for (int i = 0; i < count; i++) {
+            const int col = (i % 2) * (GW / 2);
+            const int row = 4 + (i / 2) * 3;
+            const char *label = opts[first + i];
+            for (int r = row; r < row + 3; r++) {
+                for (int c = 1; c < GW / 2 - 1; c++) G.bg[r][col + c] = P_WHITE;
+            }
+            const int width = GW / 2 - 2;
+            const int length = strlen(label);
+            const int first_line = length > width ? row : row + 1;
+            for (int j = 0; j < length && j < 2 * width; j++)
+                G.ch[first_line + j / width][col + 1 + j % width] = label[j];
+        }
+        g_show();
+        memset(&G, 0, sizeof(G));
+        UI_UNLOCK();
+        const int action = touch_action(700, 0, NULL, count, NULL);
+        if (action >= 10) return first + action - 10;
+        if (action == BTN_SHORT && first + count < n) page++;
+        if (action == BTN_REJECT && page > 0) page--;
+    }
+#else
     int idx = start >= 0 && start < n ? start : 0;
     for (;;) {
         lay_begin();
@@ -482,6 +615,7 @@ int ui_pick(const char *title, const char *info, const char *const *opts, int n,
     }
     memset(s_boxes, 0, sizeof(s_boxes));
     return idx;
+#endif
 }
 
 /* ------------------------------------------------------------ review */
@@ -558,8 +692,13 @@ static void build_page(const bs_psbt_t *p, int idx, int total, const char *code)
             L_text(b, fee_high(p) ? P_RED : P_INK, t);
         }
         box_t *c = lay_box(); c->fill = 1;
+#if CONFIG_PS_BOARD_S3_TOUCH
+        L_text(c, P_GREEN, "Segure OK por 2 s");
+        L_text(c, P_RED, "VOLTAR cancela");
+#else
         L_big(c, P_INK, code);
         L_pair(c, P_GREEN, TW >= 18 ? "OK:BOOT2s/codigo" : "OK:BOOT/cod", P_RED, "X");
+#endif
     }
     UI_LOCK();
     lay_render();
@@ -596,7 +735,13 @@ int ui_review(const bs_psbt_t *p, int timeout_ms, int (*abort_cb)(void)) {
     for (;;) {
         build_page(p, idx, total, code);
         snprintf(msg, sizeof(msg), "pagina %d/%d%s", idx + 1, total,
-                 idx == total - 1 ? ": digite o codigo da tela para aprovar" : "");
+                 idx == total - 1 ?
+#if CONFIG_PS_BOARD_S3_TOUCH
+                 ": confirme na tela" :
+#else
+                 ": digite o codigo da tela para aprovar" :
+#endif
+                 "");
         status(msg);
         int left = timeout_ms - (int)((esp_timer_get_time() - t0) / 1000);
         if (left <= 0) break;
@@ -617,7 +762,17 @@ int ui_review(const bs_psbt_t *p, int timeout_ms, int (*abort_cb)(void)) {
             }
             continue;
         }
-        if (idx < total - 1) { idx++; continue; }  // every page must be seen
+        if (idx < total - 1) {
+#if CONFIG_PS_BOARD_S3_TOUCH
+            if (r == BTN_SHORT) idx++;
+#else
+            idx++;
+#endif
+            continue;
+        }
+#if CONFIG_PS_BOARD_S3_TOUCH
+        if (r == BTN_SHORT) continue;
+#endif
         result = (r == BTN_LONG) ? 1 : 0;
         break;
     }
@@ -640,6 +795,21 @@ int ui_review(const bs_psbt_t *p, int timeout_ms, int (*abort_cb)(void)) {
 // one code) until a button is pressed, abort_cb() returns non-zero or 10 min pass.
 static void qr_show(int raw, const char *type, const uint8_t *msg, size_t len,
                     const char *l1, const char *l2, int (*abort_cb)(void));
+
+#if CONFIG_PS_BOARD_S3_TOUCH
+void ui_qr_text(const char *value) {
+    static uint8_t qr[qrcodegen_BUFFER_LEN_FOR_VERSION(QR_MAXVER)];
+    static uint8_t temp[qrcodegen_BUFFER_LEN_FOR_VERSION(QR_MAXVER)];
+    if (!qrcodegen_encodeText(value, temp, qr, qrcodegen_Ecc_LOW, 1,
+                              QR_MAXVER, qrcodegen_Mask_AUTO, true)) return;
+    int side = qrcodegen_getSize(qr) * QR_PX;
+    UI_LOCK();
+    disp_qr(qr, (LCD_W - side) / 2, (LCD_H - TOUCH_FOOTER_HEIGHT - side) / 2,
+            QR_PX, 0, 0, 0, NULL, 0);
+    UI_UNLOCK();
+    touch_action(0, QR_TIMEOUT_MS, NULL, 0, NULL);
+}
+#endif
 
 void ui_qr_psbt(const uint8_t *psbt, size_t len, int (*abort_cb)(void)) {
     qr_show(0, NULL, psbt, len, "PSBT", "ASSINADA", abort_cb);
@@ -673,7 +843,11 @@ static void qr_show(int raw, const char *type, const uint8_t *psbt, size_t len,
         bs_ur_part(&u, seq, part, sizeof(part));
         if (qrcodegen_encodeText(part, tmp, qr, qrcodegen_Ecc_LOW, 1, QR_MAXVER, qrcodegen_Mask_AUTO, true)) {
             int n = qrcodegen_getSize(qr), side = n * QR_PX;
-            int qy = (LCD_H - side) / 2, qx = QR_TSZ ? (qy > 2 * QR_PX ? qy : 2 * QR_PX) : (LCD_W - side) / 2;
+            int qy = (LCD_H - side
+#if CONFIG_PS_BOARD_S3_TOUCH
+                      - TOUCH_FOOTER_HEIGHT
+#endif
+                      ) / 2, qx = QR_TSZ ? (qy > 2 * QR_PX ? qy : 2 * QR_PX) : (LCD_W - side) / 2;
             char cnt[16];
             snprintf(cnt, sizeof(cnt), "%u/%u", (unsigned)((seq - 1) % u.seq_len + 1), (unsigned)u.seq_len);
             const char *L[4] = {l1, l2, u.seq_len > 1 ? cnt : "", "BOTAO=SAI"};
@@ -684,10 +858,14 @@ static void qr_show(int raw, const char *type, const uint8_t *psbt, size_t len,
         }
         seq = seq % u.seq_len + 1;
         for (int t = 0; t < QR_FRAME_MS; t += 20) {
+#if CONFIG_PS_BOARD_S3_TOUCH
+            if (touch_zone() == 1 || touch_zone() == 2 || touch_zone() == 3) goto out;
+#else
             if (pressed_main() || pressed_rej()) {
                 while (pressed_main() || pressed_rej()) vTaskDelay(pdMS_TO_TICKS(20));
                 goto out;
             }
+#endif
             if (abort_cb && abort_cb()) goto out;
             vTaskDelay(pdMS_TO_TICKS(20));
         }

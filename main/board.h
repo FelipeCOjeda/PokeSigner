@@ -2,7 +2,25 @@
 // Per-board geometry for the tile renderer.
 #include "sdkconfig.h"
 
-#if CONFIG_PS_BOARD_C3_SPOTPEAR_144
+#if CONFIG_PS_BOARD_S3_TOUCH
+#include "board_config.h"
+#define LCD_W (PS_S3_LANDSCAPE ? 480 : 320)
+#define LCD_H (PS_S3_LANDSCAPE ? 320 : 480)
+#define TPX 16
+#define BIGPX 32
+#define GW (LCD_W / TPX)
+#define TOUCH_FOOTER_HEIGHT 48
+#define GH ((LCD_H - TOUCH_FOOTER_HEIGHT) / TPX)
+#define LCD_ST7735 0
+#define BOARD_NAME "ESP32-S3 touch"
+#define IDLE_SPR_SC 3
+#define IDLE_SPR_X (LCD_W - 66)
+#define IDLE_SPR_Y 54
+#define SPLASH_SC 4
+#define SPLASH_Y 62
+#define CELEB_SC 3
+#define MASCOT_ANIM 0
+#elif CONFIG_PS_BOARD_C3_SPOTPEAR_144
 // 128x128 ST7735: 16x16 tiles of 8x8 drawn at 1x
 #define LCD_W   128
 #define LCD_H   128
@@ -57,10 +75,18 @@
 #endif
 
 #define TW      (GW - 2)                 // text columns inside a box
-#define TOPM    ((LCD_H - GH * TPX) / 2)
+#if CONFIG_PS_BOARD_S3_TOUCH
+#define TOPM 0
+#else
+#define TOPM ((LCD_H - GH * TPX) / 2)
+#endif
 
-// QR of the signed PSBT: module size in px, largest QR version, side text size (0 = none)
-#if CONFIG_PS_BOARD_C3_SPOTPEAR_144
+// QR geometry.
+#if CONFIG_PS_BOARD_S3_TOUCH
+#define QR_PX 4
+#define QR_MAXVER 10
+#define QR_TSZ 0
+#elif CONFIG_PS_BOARD_C3_SPOTPEAR_144
 #define QR_PX 2
 #define QR_MAXVER 10
 #define QR_TSZ 0

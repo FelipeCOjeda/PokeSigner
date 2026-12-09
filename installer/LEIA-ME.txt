@@ -28,3 +28,15 @@ Segure BOOT, aperte e solte RESET, solte BOOT e tente de novo.
 Linux: sudo usermod -aG dialout $USER  (depois logout/login)
 
 Firmware: firmware/c6/pokesigner-esp32c6.bin e firmware/c3/pokesigner-esp32c3.bin (imagem unica, offset 0x0)
+
+
+ESP32-S3 TOUCH DE 3,5"
+Selecione ESP32-S3 TOUCH na página do instalador. A imagem incluída usa a
+orientação 480 x 320, LCD ST7796S por SPI e touch FT6x36 por I2C. Confira
+os GPIO listados na página e marque a confirmação para liberar Instalar.
+Para outro hardware, ajuste main/board_config.h e compile com ESP-IDF 5.4.4.
+
+Faça a configuração da carteira na tela touch. O S3 usa BLE para receber
+e devolver PSBT, touch para aprovar e QR para watch-only e PSBT assinada.
+O menu microSD verifica o cabeçalho. Use somente uma seed descartável
+durante os testes do protótipo.

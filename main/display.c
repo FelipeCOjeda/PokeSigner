@@ -15,12 +15,31 @@
 #include "esp_lcd_panel_vendor.h"
 #include <stdlib.h>
 
-#if CONFIG_PS_LCD_BGR
+#if CONFIG_PS_BOARD_S3_TOUCH
+#define PANEL_MOSI PS_S3_LCD_MOSI
+#define PANEL_SCLK PS_S3_LCD_SCLK
+#define PANEL_CS PS_S3_LCD_CS
+#define PANEL_DC PS_S3_LCD_DC
+#define PANEL_RST PS_S3_LCD_RST
+#define PANEL_BL PS_S3_LCD_BL
+#define PANEL_HZ PS_S3_LCD_HZ
+#else
+#define PANEL_MOSI CONFIG_PS_LCD_MOSI
+#define PANEL_SCLK CONFIG_PS_LCD_SCLK
+#define PANEL_CS CONFIG_PS_LCD_CS
+#define PANEL_DC CONFIG_PS_LCD_DC
+#define PANEL_RST CONFIG_PS_LCD_RST
+#define PANEL_BL CONFIG_PS_LCD_BL
+#define PANEL_HZ ((LCD_ST7735 ? 27 : 40) * 1000000)
+#endif
+#define RAW_DCS (LCD_ST7735 || CONFIG_PS_BOARD_S3_TOUCH)
+
+#if (CONFIG_PS_BOARD_S3_TOUCH && PS_S3_LCD_BGR) || (!CONFIG_PS_BOARD_S3_TOUCH && CONFIG_PS_LCD_BGR)
 #define BGR_BIT 0x08
 #else
 #define BGR_BIT 0x00
 #endif
-#if CONFIG_PS_LCD_INVERT
+#if (CONFIG_PS_BOARD_S3_TOUCH && PS_S3_LCD_INVERT) || (!CONFIG_PS_BOARD_S3_TOUCH && CONFIG_PS_LCD_INVERT)
 #define INV_CMD 0x21
 #else
 #define INV_CMD 0x20
@@ -60,13 +79,13 @@ static const uint8_t TILES[32][8] = {
 };
 
 static esp_lcd_panel_io_handle_t s_io;
-#if !LCD_ST7735
+#if !RAW_DCS
 static esp_lcd_panel_handle_t s_panel;   // ST7789 only
 #endif
 static SemaphoreHandle_t s_done, s_lock;
 static uint16_t s_band[2][W * ROWPX];
 static int s_cur, s_ready;
-#if LCD_ST7735
+#if RAW_DCS
 static int s_xoff, s_yoff;               // ST7735 RAM offsets for the current orientation
 #endif
 
@@ -87,12 +106,14 @@ static const uint8_t *glyph(unsigned char c) {
 
 /* ------------------------------------------------------------ panel access */
 
-#if LCD_ST7735
+#if RAW_DCS
 static void tx(uint8_t cmd, const uint8_t *d, size_t n) { esp_lcd_panel_io_tx_param(s_io, cmd, d, n); }
 
-static void st7735_window(int x0, int y0, int x1, int y1) {   // inclusive
-    uint8_t ca[4] = {0, (uint8_t)(x0 + s_xoff), 0, (uint8_t)(x1 + s_xoff)};
-    uint8_t ra[4] = {0, (uint8_t)(y0 + s_yoff), 0, (uint8_t)(y1 + s_yoff)};
+static void dcs_window(int x0, int y0, int x1, int y1) {
+    x0 += s_xoff; x1 += s_xoff;
+    y0 += s_yoff; y1 += s_yoff;
+    uint8_t ca[4] = {x0 >> 8, x0, x1 >> 8, x1};
+    uint8_t ra[4] = {y0 >> 8, y0, y1 >> 8, y1};
     tx(0x2A, ca, 4);
     tx(0x2B, ra, 4);
 }
@@ -100,8 +121,8 @@ static void st7735_window(int x0, int y0, int x1, int y1) {   // inclusive
 
 static void push(int y, int h) {
     xSemaphoreTake(s_done, portMAX_DELAY);  // previous transfer finished
-#if LCD_ST7735
-    st7735_window(0, y, W - 1, y + h - 1);
+#if RAW_DCS
+    dcs_window(0, y, W - 1, y + h - 1);
     esp_lcd_panel_io_tx_color(s_io, 0x2C, s_band[s_cur], (size_t)W * h * 2);
 #else
     esp_lcd_panel_draw_bitmap(s_panel, 0, y, W, y + h, s_band[s_cur]);
@@ -123,6 +144,25 @@ static void put_tile(uint16_t *b, int x, unsigned char c, int sz, uint16_t fg, u
             row[x + px] = (bits & (0x80 >> (px * 8 / sz))) ? fg : bg;
     }
 }
+
+#if CONFIG_PS_BOARD_S3_TOUCH
+static void touch_footer(void) {
+    static const char *const labels[3] = {"VOLTAR", "OK", "AVANCAR"};
+    const uint16_t bg = sw(PAL[P_INK]), fg = sw(PAL[P_WHITE]);
+    for (int y = H - TOUCH_FOOTER_HEIGHT; y < H; y += ROWPX) {
+        uint16_t *b = s_band[s_cur];
+        for (int i = 0; i < W * ROWPX; i++) b[i] = bg;
+        if (y == H - 2 * ROWPX) {
+            for (int z = 0; z < 3; z++) {
+                int x = ((2 * z + 1) * W / 3 - (int)strlen(labels[z]) * 12) / 2;
+                for (int i = 0; labels[z][i]; i++)
+                    put_tile(b + 2 * W, x + i * 12, labels[z][i], 12, fg, bg, 0, 12);
+            }
+        }
+        push(y, ROWPX);
+    }
+}
+#endif
 
 static void fill_margin(int y, int h) {
     if (h <= 0) return;
@@ -168,7 +208,11 @@ void disp_grid(const grid_t *g) {
         }
         if (big) r++;
     }
+#if CONFIG_PS_BOARD_S3_TOUCH
+    touch_footer();
+#else
     fill_margin(TOPM + GH * ROWPX, H - TOPM - GH * ROWPX);
+#endif
     xSemaphoreTake(s_done, portMAX_DELAY);
     xSemaphoreGive(s_done);
     xSemaphoreGive(s_lock);
@@ -204,6 +248,9 @@ void disp_qr(const uint8_t *qr, int qx, int qy, int px, int tx, int ty, int tsz,
         }
         push(y0, h);
     }
+#if CONFIG_PS_BOARD_S3_TOUCH
+    touch_footer();
+#endif
     xSemaphoreTake(s_done, portMAX_DELAY);
     xSemaphoreGive(s_done);
     xSemaphoreGive(s_lock);
@@ -268,8 +315,8 @@ void disp_sprite(const char *const rows[16], int bx, int by, int bw, int bh,
     }
     xSemaphoreTake(s_lock, portMAX_DELAY);
     xSemaphoreTake(s_done, portMAX_DELAY);
-#if LCD_ST7735
-    st7735_window(bx, by, bx + bw - 1, by + bh - 1);
+#if RAW_DCS
+    dcs_window(bx, by, bx + bw - 1, by + bh - 1);
     esp_lcd_panel_io_tx_color(s_io, 0x2C, buf, (size_t)bw * bh * 2);
 #else
     esp_lcd_panel_draw_bitmap(s_panel, bx, by, bx + bw, by + bh, buf);
@@ -285,7 +332,13 @@ void disp_sprite(const char *const rows[16], int bx, int by, int bw, int bh,
 void disp_set_orientation(uint8_t o) {
     if (!s_ready) return;
     o &= 3;
-#if LCD_ST7735
+#if CONFIG_PS_BOARD_S3_TOUCH
+    // Fixed at build time so the pixel geometry and touch always agree.
+    const uint8_t m = (PS_S3_LANDSCAPE ? 0x60 : 0x00) | BGR_BIT;
+    xSemaphoreTake(s_done, portMAX_DELAY);
+    tx(0x36, &m, 1);
+    xSemaphoreGive(s_done);
+#elif LCD_ST7735
     // MADCTL and RAM offsets for a 128x128 window on the 132x162 ST7735S RAM
     static const uint8_t MAD[4] = {0x00, 0x60, 0xC0, 0xA0};
     static const int8_t XO[4] = {2, 1, 2, 3}, YO[4] = {1, 2, 3, 2};
@@ -337,37 +390,60 @@ static void st7735_init(void) {
 }
 #endif
 
+#if CONFIG_PS_BOARD_S3_TOUCH
+static void st7796_init(void) {
+    if (PANEL_RST >= 0) {
+        gpio_set_level(PANEL_RST, 0);
+        vTaskDelay(pdMS_TO_TICKS(20));
+        gpio_set_level(PANEL_RST, 1);
+        vTaskDelay(pdMS_TO_TICKS(120));
+    }
+    tx(0x01, NULL, 0);
+    vTaskDelay(pdMS_TO_TICKS(150));
+    tx(0x11, NULL, 0);
+    vTaskDelay(pdMS_TO_TICKS(120));
+    tx(0x3a, (const uint8_t[]){0x55}, 1);
+    tx(INV_CMD, NULL, 0);
+    tx(0x13, NULL, 0);
+    tx(0x29, NULL, 0);
+}
+#endif
+
 int disp_init(uint8_t orientation) {
     s_done = xSemaphoreCreateBinary();
     s_lock = xSemaphoreCreateMutex();
     xSemaphoreGive(s_done);
-    if (CONFIG_PS_LCD_BL >= 0) {
-        gpio_config_t bl = {.pin_bit_mask = 1ULL << (CONFIG_PS_LCD_BL & 63), .mode = GPIO_MODE_OUTPUT};
+    if (PANEL_BL >= 0) {
+        gpio_config_t bl = {.pin_bit_mask = 1ULL << (PANEL_BL & 63), .mode = GPIO_MODE_OUTPUT};
         gpio_config(&bl);
-        gpio_set_level(CONFIG_PS_LCD_BL, 0);
+        gpio_set_level(PANEL_BL, 0);
     }
     spi_bus_config_t bus = {
-        .sclk_io_num = CONFIG_PS_LCD_SCLK, .mosi_io_num = CONFIG_PS_LCD_MOSI,
+        .sclk_io_num = PANEL_SCLK, .mosi_io_num = PANEL_MOSI,
         .miso_io_num = -1, .quadwp_io_num = -1, .quadhd_io_num = -1,
         .max_transfer_sz = W * ROWPX * 2,
     };
     if (spi_bus_initialize(SPI2_HOST, &bus, SPI_DMA_CH_AUTO) != ESP_OK) return -1;
     esp_lcd_panel_io_spi_config_t ioc = {
-        .dc_gpio_num = CONFIG_PS_LCD_DC, .cs_gpio_num = CONFIG_PS_LCD_CS,
-        .pclk_hz = (LCD_ST7735 ? 27 : 40) * 1000 * 1000, .lcd_cmd_bits = 8, .lcd_param_bits = 8,
+        .dc_gpio_num = PANEL_DC, .cs_gpio_num = PANEL_CS,
+        .pclk_hz = PANEL_HZ, .lcd_cmd_bits = 8, .lcd_param_bits = 8,
         .spi_mode = 0, .trans_queue_depth = 4, .on_color_trans_done = on_done,
     };
     if (esp_lcd_new_panel_io_spi((esp_lcd_spi_bus_handle_t)SPI2_HOST, &ioc, &s_io) != ESP_OK) return -1;
-#if LCD_ST7735
-    if (CONFIG_PS_LCD_RST >= 0) {
-        gpio_config_t rst = {.pin_bit_mask = 1ULL << (CONFIG_PS_LCD_RST & 63), .mode = GPIO_MODE_OUTPUT};
+#if RAW_DCS
+    if (PANEL_RST >= 0) {
+        gpio_config_t rst = {.pin_bit_mask = 1ULL << (PANEL_RST & 63), .mode = GPIO_MODE_OUTPUT};
         gpio_config(&rst);
     }
+#if CONFIG_PS_BOARD_S3_TOUCH
+    st7796_init();
+#else
     st7735_init();
+#endif
     s_ready = 1;
 #else
     esp_lcd_panel_dev_config_t pc = {
-        .reset_gpio_num = CONFIG_PS_LCD_RST,
+        .reset_gpio_num = PANEL_RST,
 #if CONFIG_PS_LCD_BGR
         .rgb_ele_order = LCD_RGB_ELEMENT_ORDER_BGR,
 #else
@@ -385,7 +461,7 @@ int disp_init(uint8_t orientation) {
     s_ready = 1;
 #endif
     disp_set_orientation(orientation);
-    if (CONFIG_PS_LCD_BL >= 0) gpio_set_level(CONFIG_PS_LCD_BL, 1);
+    if (PANEL_BL >= 0) gpio_set_level(PANEL_BL, 1);
     return 0;
 }
 #endif

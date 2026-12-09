@@ -4,7 +4,7 @@ Protótipo baseado no PokeSigner v0.9.0, revisão `82d2608`. Este pacote contém
 
 ## Guition JC3248W535C_I_Y
 
-No instalador, selecione **JC3248W535C_I_Y**. Esse perfil usa o AXS15231B em QSPI e o touch capacitivo em I²C 0x3B, orientação 320 × 480 e flash de 16 MB. O leitor integrado usa SDMMC de um bit. A seção seguinte descreve a opção genérica ST7796S + FT6x36.
+No instalador, selecione **JC3248W535C_I_Y**. Esse perfil usa o AXS15231B em QSPI e o touch capacitivo em I²C 0x3B, orientação 480 × 320 e flash de 16 MB. A rotação usa a PSRAM Octal de 8 MB da placa. O leitor integrado usa SDMMC de um bit. A seção seguinte descreve a opção genérica ST7796S + FT6x36.
 
 Para compilar o perfil Guition em uma pasta separada:
 

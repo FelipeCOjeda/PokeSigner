@@ -20,7 +20,7 @@
 #define IDLE_SPR_SC 3
 #define IDLE_SPR_X (LCD_W - 66)
 #if CONFIG_PS_S3_JC3248W535C
-#define IDLE_SPR_Y 192
+#define IDLE_SPR_Y (PS_S3_LANDSCAPE ? 54 : 192)
 #else
 #define IDLE_SPR_Y 54
 #endif

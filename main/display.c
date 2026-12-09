@@ -17,6 +17,11 @@
 
 #if CONFIG_PS_S3_JC3248W535C
 #include "jc3248w535c_lcd.h"
+#if PS_S3_LANDSCAPE
+#include "esp_attr.h"
+#include "esp_heap_caps.h"
+#include "bs_crypto.h"
+#endif
 #define PANEL_BL PS_S3_LCD_BL
 #elif CONFIG_PS_BOARD_S3_TOUCH
 #define PANEL_MOSI PS_S3_LCD_MOSI
@@ -126,24 +131,62 @@ static void dcs_window(int x0, int y0, int x1, int y1) {
 static esp_err_t jc_command(uint8_t cmd, const void *data, size_t size) {
     return esp_lcd_panel_io_tx_param(s_io, (0x02u << 24) | ((uint32_t)cmd << 8), data, size);
 }
-#endif
 
-static void push(int y, int h) {
-    xSemaphoreTake(s_done, portMAX_DELAY);  // previous transfer finished
-#if CONFIG_PS_S3_JC3248W535C
-    const uint8_t columns[] = {0, 0, (W - 1) >> 8, (W - 1) & 255};
+// Caller owns the DMA completion semaphore across each transfer.
+static void jc_send_strip(int native_y, int rows, const uint16_t *pixels) {
+    const int right = PS_S3_NATIVE_WIDTH - 1;
+    const uint8_t columns[] = {0, 0, right >> 8, right & 255};
     esp_err_t err = jc_command(0x2a, columns, sizeof(columns));
     if (err == ESP_OK) {
-        const int cmd = (0x32u << 24) | ((y == 0 ? 0x2cu : 0x3cu) << 8);
-        err = esp_lcd_panel_io_tx_color(s_io, cmd, s_band[s_cur], (size_t)W * h * 2);
+        const int cmd = (0x32u << 24) | ((native_y == 0 ? 0x2cu : 0x3cu) << 8);
+        err = esp_lcd_panel_io_tx_color(s_io, cmd, pixels,
+                                       (size_t)PS_S3_NATIVE_WIDTH * rows * sizeof(*pixels));
     }
     // A failed frame must not leave an earlier confirmation screen interactive.
     if (err != ESP_OK) abort();
+}
+
+#if PS_S3_LANDSCAPE
+#define JC_FRAME_BYTES (PS_S3_NATIVE_WIDTH * PS_S3_NATIVE_HEIGHT * sizeof(uint16_t))
+static uint16_t *s_native_frame;
+DMA_ATTR static uint16_t s_native_band[PS_S3_NATIVE_WIDTH * ROWPX];
+
+static void jc_rotate_strip(int y, int rows, const uint16_t *pixels) {
+    for (int row = 0; row < rows; row++) {
+        const int native_x = PS_S3_NATIVE_WIDTH - 1 - (y + row);
+        for (int x = 0; x < W; x++)
+            s_native_frame[x * PS_S3_NATIVE_WIDTH + native_x] = pixels[row * W + x];
+    }
+    if (y + rows != H) return;
+
+    // The panel always receives a complete native portrait frame, even
+    // though the UI and touch run in logical landscape coordinates.
+    for (int native_y = 0; native_y < PS_S3_NATIVE_HEIGHT; native_y += ROWPX) {
+        const int remaining = PS_S3_NATIVE_HEIGHT - native_y;
+        const int count = remaining < ROWPX ? remaining : ROWPX;
+        xSemaphoreTake(s_done, portMAX_DELAY);
+        memcpy(s_native_band, s_native_frame + native_y * PS_S3_NATIVE_WIDTH,
+               (size_t)PS_S3_NATIVE_WIDTH * count * sizeof(*s_native_band));
+        jc_send_strip(native_y, count, s_native_band);
+    }
+    bs_wipe(s_native_frame, JC_FRAME_BYTES);
+}
+#endif
+#endif
+
+static void push(int y, int h) {
+#if CONFIG_PS_S3_JC3248W535C && PS_S3_LANDSCAPE
+    jc_rotate_strip(y, h, s_band[s_cur]);
+#else
+    xSemaphoreTake(s_done, portMAX_DELAY);  // previous transfer finished
+#if CONFIG_PS_S3_JC3248W535C
+    jc_send_strip(y, h, s_band[s_cur]);
 #elif RAW_DCS
     dcs_window(0, y, W - 1, y + h - 1);
     esp_lcd_panel_io_tx_color(s_io, 0x2C, s_band[s_cur], (size_t)W * h * 2);
 #else
     esp_lcd_panel_draw_bitmap(s_panel, 0, y, W, y + h, s_band[s_cur]);
+#endif
 #endif
     s_cur ^= 1;
 }
@@ -473,6 +516,10 @@ int disp_init(uint8_t orientation) {
         gpio_set_level(PANEL_BL, 0);
     }
 #if CONFIG_PS_S3_JC3248W535C
+#if PS_S3_LANDSCAPE
+    s_native_frame = heap_caps_malloc(JC_FRAME_BYTES, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!s_native_frame) return -1;
+#endif
     const spi_bus_config_t bus = {
         .sclk_io_num = PS_S3_LCD_SCLK,
         .data0_io_num = PS_S3_LCD_D0, .data1_io_num = PS_S3_LCD_D1,

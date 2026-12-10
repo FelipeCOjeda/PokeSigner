@@ -123,19 +123,25 @@ static int seed_load(seed_store_t *s) {
     const esp_err_t opened = nvs_open(NVS_NS, NVS_READONLY, &h);
 #if CONFIG_PS_BOARD_S3_TOUCH
     if (opened != ESP_OK) return opened == ESP_ERR_NVS_NOT_FOUND ? -1 : -2;
-    uint8_t record[sizeof(s->ent) + sizeof(s->pass)];
+    uint8_t record[sizeof(s->ent) + sizeof(s->pass) + 1];
     size_t len = sizeof(record);
     const esp_err_t e = nvs_get_blob(h, "backup", record, &len);
     nvs_close(h);
     if (e == ESP_ERR_NVS_NOT_FOUND) { bs_wipe(record, sizeof(record)); return -1; }
-    if (e != ESP_OK || len != sizeof(record) ||
+    const size_t old_size = sizeof(record) - 1;
+    if (e != ESP_OK || (len != old_size && len != sizeof(record)) ||
         !memchr(record + sizeof(s->ent), 0, sizeof(s->pass))) {
         bs_wipe(record, sizeof(record));
         return -2;
     }
-    memcpy(s->ent, record, sizeof(s->ent));
+    const size_t entropy_size = len == old_size ? sizeof(s->ent) : record[old_size];
+    if (entropy_size < 16 || entropy_size > sizeof(s->ent) || entropy_size % 4 != 0) {
+        bs_wipe(record, sizeof(record));
+        return -2;
+    }
+    memcpy(s->ent, record, entropy_size);
     memcpy(s->pass, record + sizeof(s->ent), sizeof(s->pass));
-    s->ent_len = sizeof(s->ent);
+    s->ent_len = entropy_size;
     bs_wipe(record, sizeof(record));
     return 0;
 #else
@@ -155,10 +161,17 @@ static int seed_save(const seed_store_t *s) {
     nvs_handle_t h;
     if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK) return -1;
 #if CONFIG_PS_BOARD_S3_TOUCH
-    uint8_t record[sizeof(s->ent) + sizeof(s->pass)] = {0};
-    memcpy(record, s->ent, sizeof(s->ent));
+    uint8_t record[sizeof(s->ent) + sizeof(s->pass) + 1] = {0};
+    if (s->ent_len < 16 || s->ent_len > sizeof(s->ent) || s->ent_len % 4 != 0) {
+        nvs_close(h);
+        return -1;
+    }
+    const size_t old_size = sizeof(record) - 1;
+    memcpy(record, s->ent, s->ent_len);
     memcpy(record + sizeof(s->ent), s->pass, strlen(s->pass));
-    esp_err_t e = nvs_set_blob(h, "backup", record, sizeof(record));
+    record[old_size] = (uint8_t)s->ent_len;
+    const size_t stored_size = s->ent_len == sizeof(s->ent) ? old_size : sizeof(record);
+    esp_err_t e = nvs_set_blob(h, "backup", record, stored_size);
     bs_wipe(record, sizeof(record));
 #else
     esp_err_t e = nvs_set_blob(h, "ent", s->ent, s->ent_len);
@@ -474,8 +487,15 @@ static int join_words(char w[24][12], int n, char *mn, size_t cap) {
 }
 
 static int import_device(seed_store_t *s) {
+#if CONFIG_PS_BOARD_S3_TOUCH
+    static const char *const NW[] = {"12", "15", "18", "21", "24", "VOLTAR"};
+    const int length = ui_pick("RESGATAR CARTEIRA", "Quantas palavras?", NW, 6, 0);
+    if (length < 0 || length == 5) return -1;
+    const int nw = 12 + 3 * length;
+#else
     static const char *const NW[2] = {"12", "24"};
     int nw = ui_pick("IMPORTAR", "Quantas palavras?", NW, 2, 1) == 0 ? 12 : 24;
+#endif
     static const char *const HOW[2] = {"NUMEROS", "LETRAS"};
     int by_num = ui_pick("DIGITAR POR", "Numero 1-2048 da lista ou letras", HOW, 2, 0) == 0;
     char w[24][12], mn[400];
@@ -563,11 +583,22 @@ static int pokemon_backup(void) {
     return id;
 }
 
-static void pass_device(char *out, size_t cap) {
+static void pass_device(char *out, size_t cap, bool restore) {
     static const char *const modes[] = {"NENHUMA", "POKEMON", "PERSONALIZADA"};
     const int mode = ui_pick("PASSPHRASE BIP39", "Escolha uma opcao", modes, 3, 0);
     if (mode == 0) { out[0] = 0; return; }
     if (mode == 1) {
+        if (restore) {
+            for (;;) {
+                const int id = pokemon_backup();
+                if (id >= 1 && id <= 151 && pokemon_backup() == id) {
+                    snprintf(out, cap, "pokemon:%d:%s", id, PS_POKEMON[id - 1]);
+                    return;
+                }
+                ui_msg("DEX NAO CONFERE", "Use o numero do backup.", NULL, C_RED);
+                vTaskDelay(pdMS_TO_TICKS(1200));
+            }
+        }
         const unsigned id = pokemon_draw();
         snprintf(out, cap, "pokemon:%u:%s", id, PS_POKEMON[id - 1]);
         do {
@@ -677,13 +708,20 @@ static void setup_seed_device(seed_store_t *s) {
     char mn[400];
     for (;;) {
 #if CONFIG_PS_BOARD_S3_TOUCH
-        static const char *const modes[] = {"DADOS", "MOEDA"};
-        const int method = ui_pick("NOVA CARTEIRA", "Backup de 24 palavras", modes, 2, 0);
-        physical_entropy(s->ent, method == 0);
-        s->ent_len = 32;
-        if (bs_bip39_from_entropy(s->ent, 32, mn, sizeof(mn)) != 0) abort();
-        do { ui_seed_words(mn); } while (!verify_words(mn));
-        bs_wipe(mn, sizeof(mn));
+        static const char *const setup[] = {"NOVA CARTEIRA", "RESGATAR CARTEIRA"};
+        const bool restore = ui_pick_setup(setup, 2) == 1;
+        if (restore) {
+            if (import_device(s) != 0) { bs_wipe(s, sizeof(*s)); continue; }
+        } else {
+            static const char *const modes[] = {"DADOS", "MOEDA"};
+            const int method = ui_pick("NOVA CARTEIRA", "Backup de 24 palavras", modes, 2, 0);
+            physical_entropy(s->ent, method == 0);
+            s->ent_len = 32;
+            if (bs_bip39_from_entropy(s->ent, 32, mn, sizeof(mn)) != 0) abort();
+            do { ui_seed_words(mn); } while (!verify_words(mn));
+            bs_wipe(mn, sizeof(mn));
+        }
+        pass_device(s->pass, sizeof(s->pass), restore);
 #else
         static const char *const M[4] = {"GERAR", "DADOS", "IMPORTAR", "VIA PC"};
         int m = ui_pick("NOVA CARTEIRA", "Aperte: troca. Segure: escolhe.", M, 4, 0);
@@ -711,8 +749,8 @@ static void setup_seed_device(seed_store_t *s) {
         } else if (import_device(s)) {
             continue;
         }
-#endif
         pass_device(s->pass, sizeof(s->pass));
+#endif
         if (seed_save(s)) {
             ui_msg("ERRO", "Falha ao gravar.", NULL, C_RED);
             vTaskDelay(pdMS_TO_TICKS(2000));

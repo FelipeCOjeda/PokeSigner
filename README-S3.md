@@ -48,6 +48,10 @@ idf.py -p PORT flash monitor
 
 Substitua `PORT` por sua porta, por exemplo `COM5` ou `/dev/ttyACM0`. Ao abrir a tela inicial, use somente uma carteira de teste até conferir os controles e o fluxo completo na sua placa.
 
+## Resgatar uma carteira
+
+Na configuração inicial, toque em **Resgatar carteira**. O firmware aceita backups BIP39 de 12, 15, 18, 21 ou 24 palavras. Você pode digitar por letras ou pela posição de cada palavra na lista oficial. Use a passphrase original, ou o número Dex original se a carteira usava a passphrase Pokémon. O resgate valida o checksum antes de gravar. Em uma placa já configurada, o firmware abre a carteira armazenada ao iniciar.
+
 ## Criar a carteira
 
 1. Escolha **Dados** ou **Moeda**. Registre de 3 a 48 jogadas de d6 ou de 12 a 144 lançamentos de moeda. O firmware mistura o tipo, a contagem e os resultados com uma coleta independente do RNG do ESP32-S3 via SHA-256.

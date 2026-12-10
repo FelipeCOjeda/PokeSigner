@@ -570,7 +570,7 @@ void ui_seed_words(const char *mnemonic) {
 
 // Option picker driven only by the device buttons: short press = next option,
 // hold ~0.7 s = choose, extra "reject" button (if any) = previous option.
-static int pick(const char *title, const char *info, const char *const *opts, int n, int start, int dice) {
+static int pick(const char *title, const char *info, const char *const *opts, int n, int start, int dice, bool welcome) {
     if (!s_disp || n <= 0) return -1;
 #if CONFIG_PS_BOARD_S3_TOUCH
     const int rows = (GH - 4) / 3;
@@ -630,6 +630,12 @@ static int pick(const char *title, const char *info, const char *const *opts, in
         }
         if (dice) puts("DADOS LCD: desenhando");
         g_show();
+        if (welcome) {
+            const int scale = 4;
+            const int size = 16 * scale;
+            disp_sprite(&G, SIGNY_OPEN, (LCD_W - size) / 2, 144, size, size,
+                        0, 0, scale, 0, P_LAV);
+        }
         memset(&G, 0, sizeof(G));
         UI_UNLOCK();
         if (dice) puts("DADOS LCD: quadro concluido");
@@ -640,6 +646,7 @@ static int pick(const char *title, const char *info, const char *const *opts, in
     }
 #else
     (void)dice;
+    (void)welcome;
     int idx = start >= 0 && start < n ? start : 0;
     for (;;) {
         lay_begin();
@@ -664,11 +671,15 @@ static int pick(const char *title, const char *info, const char *const *opts, in
 }
 
 int ui_pick(const char *title, const char *info, const char *const *opts, int n, int start) {
-    return pick(title, info, opts, n, start, 0);
+    return pick(title, info, opts, n, start, 0, false);
+}
+
+int ui_pick_setup(const char *const *opts, int n) {
+    return pick("POKESIGNER", "Configure sua carteira", opts, n, 0, 0, true);
 }
 
 int ui_pick_dice(const char *title, const char *info, const char *const *opts, int n) {
-    return pick(title, info, opts, n, 0, 1);
+    return pick(title, info, opts, n, 0, 1, false);
 }
 
 /* ------------------------------------------------------------ review */

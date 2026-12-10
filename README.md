@@ -1,5 +1,7 @@
 # PokeSigner — assinador de PSBT via BLE para ESP32-C6
 
+**BlueWallet.** Nos perfis do instalador, abra o menu de exportação BIP84 (Native SegWit) ou BIP86 (Taproot) e escolha **BLUEWALLET** para exibir o QR com o fingerprint e o caminho da conta.
+
 **ESP32-S3 touch de 3,5″.** Consulte o [guia do perfil de referência](README-S3.md) para pinagem, build e uso do instalador.
 
 Firmware ESP-IDF que transforma um ESP32-C6 em assinador Bitcoin single-sig.

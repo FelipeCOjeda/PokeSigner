@@ -841,20 +841,29 @@ int ui_review(const bs_psbt_t *p, int timeout_ms, int (*abort_cb)(void)) {
 static void qr_show(int raw, const char *type, const uint8_t *msg, size_t len,
                     const char *l1, const char *l2, int (*abort_cb)(void));
 
-#if CONFIG_PS_BOARD_S3_TOUCH
 void ui_qr_text(const char *value) {
+    if (!s_disp) return;
     static uint8_t qr[qrcodegen_BUFFER_LEN_FOR_VERSION(QR_MAXVER)];
     static uint8_t temp[qrcodegen_BUFFER_LEN_FOR_VERSION(QR_MAXVER)];
     if (!qrcodegen_encodeText(value, temp, qr, qrcodegen_Ecc_LOW, 1,
                               QR_MAXVER, qrcodegen_Mask_AUTO, true)) return;
-    int side = qrcodegen_getSize(qr) * QR_PX;
-    UI_LOCK();
-    disp_qr(qr, (LCD_W - side) / 2, (LCD_H - TOUCH_FOOTER_HEIGHT - side) / 2,
-            QR_PX, 0, 0, 0, NULL, 0);
-    UI_UNLOCK();
-    touch_action(0, QR_TIMEOUT_MS, NULL, 0, NULL, false);
-}
+#if CONFIG_PS_BOARD_S3_TOUCH
+    const int height = LCD_H - TOUCH_FOOTER_HEIGHT;
+#else
+    const int height = LCD_H;
 #endif
+    const int modules = qrcodegen_getSize(qr);
+    const int width = LCD_W;
+    // Keep four white modules clear on every side, including on the 128 px LCD.
+    const int fit = (width < height ? width : height) / (modules + 8);
+    const int scale = fit < QR_PX ? fit : QR_PX;
+    if (!scale) return;
+    const int side = modules * scale;
+    UI_LOCK();
+    disp_qr(qr, (width - side) / 2, (height - side) / 2, scale, 0, 0, 0, NULL, 0);
+    UI_UNLOCK();
+    ui_wait_button(0, QR_TIMEOUT_MS, NULL);
+}
 
 void ui_qr_psbt(const uint8_t *psbt, size_t len, int (*abort_cb)(void)) {
     qr_show(0, NULL, psbt, len, "PSBT", "ASSINADA", abort_cb);

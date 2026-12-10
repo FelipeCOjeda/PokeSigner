@@ -3,6 +3,14 @@
   "version": "0.9.0",
   "new_install_prompt_erase": true,
   "builds": [
-    { "chipFamily": "ESP32-C6", "parts": [{ "path": "pokesigner-esp32c6.bin", "offset": 0 }] }
+    {
+      "chipFamily": "ESP32-C6",
+      "parts": [
+        {
+          "path": "pokesigner-bluewallet.bin",
+          "offset": 0
+        }
+      ]
+    }
   ]
 }

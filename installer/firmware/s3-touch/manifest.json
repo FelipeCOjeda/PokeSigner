@@ -16,7 +16,7 @@
           "offset": 32768
         },
         {
-          "path": "pokesigner.bin",
+          "path": "pokesigner-bluewallet.bin",
           "offset": 65536
         }
       ]

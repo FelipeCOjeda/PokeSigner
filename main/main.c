@@ -927,7 +927,6 @@ static void worker_task(void *arg) {
 /* ------------------------------------------------------------ device menu */
 
 static void show_xpub(int taproot) {
-#if CONFIG_PS_BOARD_S3_TOUCH
     const char *const formats[] = {"BLUEWALLET", "QR UR", taproot ? "XPUB BRUTA" : "ZPUB SEGWIT",
                                    "ACCOUNT ORIGIN", "RECEBER", "TROCO", "VOLTAR"};
     const int format = ui_pick(taproot ? "BIP86 TAPROOT" : "BIP84 SEGWIT",
@@ -940,7 +939,6 @@ static void show_xpub(int taproot) {
         if (err == BS_OK) ui_qr_text(value);
         return;
     }
-#endif
     static uint8_t cb[200];
     size_t n;
     if (bs_signer_account_cbor(0, taproot, 0, cb, sizeof(cb), &n) == BS_OK)

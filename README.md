@@ -1,7 +1,5 @@
 # PokeSigner — assinador de PSBT via BLE para ESP32-C6
 
-**BlueWallet.** Nos perfis do instalador, abra o menu de exportação BIP84 (Native SegWit) ou BIP86 (Taproot) e escolha **BLUEWALLET** para exibir o QR com o fingerprint e o caminho da conta.
-
 **ESP32-S3 touch de 3,5″.** Consulte o [guia do perfil de referência](README-S3.md) para pinagem, build e uso do instalador.
 
 Firmware ESP-IDF que transforma um ESP32-C6 em assinador Bitcoin single-sig.
@@ -11,9 +9,7 @@ páginas e **segurar o botão BOOT por 2 s**.
 
 ## Sparrow, BlueWallet e modo sem Bluetooth
 
-- **xpub em QR:** segure o botão na tela inicial → MENU → XPUB SEGWIT / XPUB TAPROOT. O QR é UR
-  `crypto-account` (BCR-2020-015) com fingerprint e caminho (BIP84 `wpkh` / BIP86 `tr`), para criar a
-  carteira watch-only na Sparrow, BlueWallet etc.
+- **Exportar QR BIP84.** Segure o botão ou **OK** na tela touch para abrir o menu. Escolha **QR BIP84** e escaneie o descriptor Native SegWit no Sparrow ou na BlueWallet.
 - **Assinar pelo cabo:** as placas não têm câmera; a PSBT da Sparrow/BlueWallet entra pelo USB pelo
   instalador (seção 4) ou pelo comando serial `assinar` (base64 numa linha; resposta `@@PSBTOUT@@ <base64>`).
 - **Saída:** PSBT assinada em QR animado UR `crypto-psbt` na tela, e em base64/arquivo no instalador.

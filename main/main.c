@@ -926,23 +926,10 @@ static void worker_task(void *arg) {
 
 /* ------------------------------------------------------------ device menu */
 
-static void show_xpub(int taproot) {
-    const char *const formats[] = {"BLUEWALLET", "QR UR", taproot ? "XPUB BRUTA" : "ZPUB SEGWIT",
-                                   "ACCOUNT ORIGIN", "RECEBER", "TROCO", "VOLTAR"};
-    const int format = ui_pick(taproot ? "BIP86 TAPROOT" : "BIP84 SEGWIT",
-                              "Formato watch-only", formats, 7, 0);
-    if (format < 0 || format == 6) return;
-    if (format != 1) {
-        char value[256];
-        const int err = format <= 2 ? bs_signer_account_bluewallet(taproot, format == 0, value, sizeof(value))
-                                    : bs_signer_account_watch(0, taproot, 0, format - 2, value, sizeof(value));
-        if (err == BS_OK) ui_qr_text(value);
-        return;
-    }
-    static uint8_t cb[200];
-    size_t n;
-    if (bs_signer_account_cbor(0, taproot, 0, cb, sizeof(cb), &n) == BS_OK)
-        ui_qr_ur("CRYPTO-ACCOUNT", cb, n, "XPUB", taproot ? "TAPROOT" : "SEGWIT");
+static void show_bip84_qr(void) {
+    char descriptor[256];
+    if (bs_signer_account_watch(0, 0, 0, 2, descriptor, sizeof(descriptor)) == BS_OK)
+        ui_qr_text(descriptor);
 }
 
 // Opened by holding the button on the idle screen.
@@ -954,9 +941,9 @@ static void device_menu(void) {
     ui_set_modal(1);
     for (;;) {
 #if CONFIG_PS_BOARD_S3_TOUCH
-        const char *o[] = {"XPUB BIP84", "XPUB BIP86", s_ble_on ? "DESLIGAR BLE" : "LIGAR BLE", "MICROSD", "SAIR"};
-        int r = ui_pick("POKESIGNER", "Watch-only e transporte", o, 5, 0);
-        if (r == 3) {
+        const char *o[] = {"QR BIP84", s_ble_on ? "DESLIGAR BLE" : "LIGAR BLE", "MICROSD", "SAIR"};
+        int r = ui_pick("POKESIGNER", "Watch-only e transporte", o, 4, 0);
+        if (r == 2) {
             const int rc = psbt_sd_inspect();
             ui_msg("MICROSD", rc == 0 ? "Cabecalho PSBT encontrado." : "Cartao ou PSBT indisponivel.",
                    "Importacao/exportacao em scaffold.", rc == 0 ? C_WHITE : C_RED);
@@ -964,11 +951,11 @@ static void device_menu(void) {
             continue;
         }
 #else
-        const char *o[4] = {"XPUB SEGWIT", "XPUB TAPROOT", s_ble_on ? "DESLIGAR BLE" : "LIGAR BLE", "SAIR"};
-        int r = ui_pick("MENU", "XPUB: Sparrow, BlueWallet", o, 4, 0);
+        const char *o[] = {"QR BIP84", s_ble_on ? "DESLIGAR BLE" : "LIGAR BLE", "SAIR"};
+        int r = ui_pick("MENU", "Sparrow e BlueWallet", o, 3, 0);
 #endif
-        if (r == 0 || r == 1) { show_xpub(r); continue; }
-        if (r == 2) {
+        if (r == 0) { show_bip84_qr(); continue; }
+        if (r == 1) {
             static const char *const YN[2] = {"REINICIAR", "VOLTAR"};
             if (ui_pick(s_ble_on ? "DESLIGAR BLE?" : "LIGAR BLE?",
 #if CONFIG_PS_BOARD_S3_TOUCH

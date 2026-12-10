@@ -128,7 +128,7 @@
     <p>Use dados ou moedas para complementar a entropia do chip, anote as 24 palavras e confira o backup e a passphrase na própria placa. O BLE começa depois da configuração. Use uma seed descartável para testar este protótipo.</p>
     <h3 class="px">WATCH-ONLY E PSBT</h3>
     <ul>
-      <li>Segure <b>OK</b> na tela inicial para acessar o menu BIP84/BIP86 e escolha <b>BLUEWALLET</b> para importar pelo QR watch-only.</li>
+      <li>Segure <b>OK</b> na tela inicial para abrir o menu. Escolha <b>QR BIP84</b> para importar a conta watch-only na BlueWallet ou no Sparrow.</li>
       <li>Para assinar via BLE, pareie usando o código da tela e envie a PSBT pelo app. Revise com <b>Avançar</b> e segure <b>OK</b> por 2 segundos na última página. <b>Voltar</b> cancela. A PSBT assinada volta pelo BLE e aparece em QR.</li>
       <li>O teste de microSD identifica o cabeçalho de <code>unsigned.psbt</code>. A assinatura e a exportação pelo cartão ainda estão em scaffold.</li>
     </ul>
@@ -256,10 +256,9 @@
     <h3 class="px">EXPORTAR A XPUB (QR)</h3>
     <ol>
       <li>Na tela inicial da placa, <b>segure o botão</b> (~0,7 s) para abrir o <b>MENU</b>.</li>
-      <li>Escolha <b>XPUB SEGWIT</b> (endereços <code>bc1q…</code>) ou <b>XPUB TAPROOT</b> (<code>bc1p…</code>).</li>
-      <li>Para importar na BlueWallet, escolha <b>BLUEWALLET</b> no submenu. Esse QR inclui o fingerprint e o caminho BIP84 ou BIP86.</li>
+      <li>Escolha <b>QR BIP84</b> para exibir o descriptor Native SegWit (endereços <code>bc1q…</code>). Use o mesmo QR na BlueWallet ou no Sparrow.</li>
       <li>Na carteira, crie uma carteira <b>watch-only / hardware airgapped</b> importando por <b>QR</b> e escaneie a tela.
-        O QR está no padrão UR <code>crypto-account</code> e leva o fingerprint e o caminho, que a placa precisa para reconhecer as próprias chaves.</li>
+        O QR leva a chave pública, o fingerprint mestre e o caminho <code>m/84h/0h/0h</code>.</li>
     </ol>
     <h3 class="px">ASSINAR PELO CABO USB</h3>
     <p>As placas não têm câmera, então a PSBT criada na Sparrow ou na BlueWallet chega pelo cabo: exporte a PSBT (texto base64 ou arquivo <code>.psbt</code>), conecte a placa no passo 2 e envie aqui. Confira e aprove na placa (segure o botão 2 s na última página).</p>

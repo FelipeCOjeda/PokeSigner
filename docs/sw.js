@@ -1,6 +1,6 @@
 // Offline cache for the installer: after the first visit everything (page, flashing
 // library, font, firmware) is served from the browser cache when there is no internet.
-const CACHE = "pokesigner-0.9.0-bip84.1";
+const CACHE = "pokesigner-0.9.0-bip84.2";
 const FILES = [
  "./",
  "index.html",
@@ -35,19 +35,19 @@ const FILES = [
  "assets/signy-c3.gif",
  "assets/signy-c6.gif",
  "firmware/c3/manifest.json",
- "firmware/c3/pokesigner-bip84.bin",
+ "firmware/c3/pokesigner-bip84-label.bin",
  "firmware/c6/manifest.json",
- "firmware/c6/pokesigner-bip84.bin",
+ "firmware/c6/pokesigner-bip84-label.bin",
  "firmware/tdisplay/manifest.json",
- "firmware/tdisplay/pokesigner-bip84.bin",
+ "firmware/tdisplay/pokesigner-bip84-label.bin",
  "firmware/s3-touch/manifest.json",
  "firmware/s3-touch/bootloader.bin",
  "firmware/s3-touch/partition-table.bin",
- "firmware/s3-touch/pokesigner-bip84.bin",
+ "firmware/s3-touch/pokesigner-bip84-label.bin",
  "firmware/jc3248w535c/manifest.json",
  "firmware/jc3248w535c/bootloader.bin",
  "firmware/jc3248w535c/partition-table.bin",
- "firmware/jc3248w535c/pokesigner-bip84.bin"
+ "firmware/jc3248w535c/pokesigner-bip84-label.bin"
 ];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));

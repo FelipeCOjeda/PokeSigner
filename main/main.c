@@ -941,7 +941,7 @@ static void device_menu(void) {
     ui_set_modal(1);
     for (;;) {
 #if CONFIG_PS_BOARD_S3_TOUCH
-        const char *o[] = {"QR BIP84", s_ble_on ? "DESLIGAR BLE" : "LIGAR BLE", "MICROSD", "SAIR"};
+        const char *o[] = {"QR CODE - XPUB BIP 84", s_ble_on ? "DESLIGAR BLE" : "LIGAR BLE", "MICROSD", "SAIR"};
         int r = ui_pick("POKESIGNER", "Watch-only e transporte", o, 4, 0);
         if (r == 2) {
             const int rc = psbt_sd_inspect();
@@ -951,7 +951,7 @@ static void device_menu(void) {
             continue;
         }
 #else
-        const char *o[] = {"QR BIP84", s_ble_on ? "DESLIGAR BLE" : "LIGAR BLE", "SAIR"};
+        const char *o[] = {"QR CODE - XPUB BIP 84", s_ble_on ? "DESLIGAR BLE" : "LIGAR BLE", "SAIR"};
         int r = ui_pick("MENU", "Sparrow e BlueWallet", o, 3, 0);
 #endif
         if (r == 0) { show_bip84_qr(); continue; }

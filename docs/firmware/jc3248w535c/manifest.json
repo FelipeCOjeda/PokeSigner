@@ -16,7 +16,7 @@
           "offset": 32768
         },
         {
-          "path": "pokesigner-bip84.bin",
+          "path": "pokesigner-bip84-label.bin",
           "offset": 65536
         }
       ]

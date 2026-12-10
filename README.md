@@ -9,7 +9,7 @@ páginas e **segurar o botão BOOT por 2 s**.
 
 ## Sparrow, BlueWallet e modo sem Bluetooth
 
-- **Exportar QR BIP84.** Segure o botão ou **OK** na tela touch para abrir o menu. Escolha **QR BIP84** e escaneie o descriptor Native SegWit no Sparrow ou na BlueWallet.
+- **Exportar QR CODE - XPUB BIP 84.** Segure o botão ou **OK** na tela touch para abrir o menu. Escolha **QR CODE - XPUB BIP 84** e escaneie o descriptor Native SegWit no Sparrow ou na BlueWallet.
 - **Assinar pelo cabo:** as placas não têm câmera; a PSBT da Sparrow/BlueWallet entra pelo USB pelo
   instalador (seção 4) ou pelo comando serial `assinar` (base64 numa linha; resposta `@@PSBTOUT@@ <base64>`).
 - **Saída:** PSBT assinada em QR animado UR `crypto-psbt` na tela, e em base64/arquivo no instalador.

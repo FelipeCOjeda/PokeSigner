@@ -59,7 +59,7 @@ A seed fica em NVS, junto com a passphrase. O perfil de referência não provisi
 
 ## Watch-only e PSBT
 
-- **QR watch-only.** Escolha **QR BIP84** para exibir o descriptor Native SegWit da conta 0 em mainnet, com chave pública, fingerprint mestre e checksum. Escaneie pelo fluxo de importação da BlueWallet ou do Sparrow. O app também pode pedir informações da conta pelo protocolo BLE existente.
+- **QR watch-only.** Escolha **QR CODE - XPUB BIP 84** para exibir o descriptor Native SegWit da conta 0 em mainnet, com chave pública, fingerprint mestre e checksum. Escaneie pelo fluxo de importação da BlueWallet ou do Sparrow. O app também pode pedir informações da conta pelo protocolo BLE existente.
 - **PSBT pelo BLE.** Pareie usando o código exibido na tela. Envie uma PSBT v0 pelo cliente do PokeSigner. Toque em **Avançar** para passar pelas páginas de rede, destinos, valores, taxa e troco. Na última página, segure **OK** por dois segundos e solte para aprovar. **Voltar** cancela. O telefone pode cancelar, mas a aprovação exige o toque local. O firmware usa o assinador BIP84/BIP86 trazido do projeto e retorna a PSBT ao app. Também há QR UR `crypto-psbt` após a assinatura.
 - **microSD em scaffold.** O menu **MicroSD** procura `unsigned.psbt` binário na raiz do cartão. O perfil monta FAT sem formatar, lê tamanho e magic dentro do limite do protocolo e desmonta. Esse teste indica apenas que há um cabeçalho compatível. A ligação do arquivo ao fluxo de assinatura e a criação de `signed.psbt` ficam pendentes. Nenhum arquivo é escrito nesse caminho.
 

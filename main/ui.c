@@ -615,10 +615,18 @@ static int pick(const char *title, const char *info, const char *const *opts, in
                 continue;
             }
             const int width = GW / 2 - 2;
-            const int length = strlen(label);
-            const int first_line = length > width ? row : row + 1;
-            for (int j = 0; j < length && j < 2 * width; j++)
-                G.ch[first_line + j / width][col + 1 + j % width] = label[j];
+            int label_row = strlen(label) <= (size_t)width ? row + 1 : row;
+            while (*label && label_row < row + 3) {
+                int length = strlen(label);
+                if (length > width) {
+                    length = width;
+                    while (length > 0 && label[length] != ' ') length--;
+                    if (length == 0) length = width;
+                }
+                memcpy(&G.ch[label_row++][col + 1], label, (size_t)length);
+                label += length;
+                while (*label == ' ') label++;
+            }
         }
         if (dice) puts("DADOS LCD: desenhando");
         g_show();

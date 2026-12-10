@@ -16,7 +16,7 @@
           "offset": 32768
         },
         {
-          "path": "pokesigner-guition-dice.bin",
+          "path": "pokesigner-guition-dice-diagnostics.bin",
           "offset": 65536
         }
       ]

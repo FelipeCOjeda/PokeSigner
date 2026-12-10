@@ -19,6 +19,7 @@
 #include "jc3248w535c_lcd.h"
 #if PS_S3_LANDSCAPE
 #include "esp_attr.h"
+#include <stdio.h>
 #include "esp_heap_caps.h"
 #include "bs_crypto.h"
 #endif
@@ -165,12 +166,21 @@ static void jc_rotate_strip(int y, int rows, const uint16_t *pixels) {
     for (int native_y = 0; native_y < PS_S3_NATIVE_HEIGHT; native_y += ROWPX) {
         const int remaining = PS_S3_NATIVE_HEIGHT - native_y;
         const int count = remaining < ROWPX ? remaining : ROWPX;
-        xSemaphoreTake(s_done, portMAX_DELAY);
+        if (xSemaphoreTake(s_done, pdMS_TO_TICKS(1000)) != pdTRUE) {
+            puts("LCD: tempo esgotado aguardando o DMA QSPI");
+            abort();
+        }
         memcpy(s_native_band, s_native_frame + native_y * PS_S3_NATIVE_WIDTH,
                (size_t)PS_S3_NATIVE_WIDTH * count * sizeof(*s_native_band));
         jc_send_strip(native_y, count, s_native_band);
     }
+    if (xSemaphoreTake(s_done, pdMS_TO_TICKS(1000)) != pdTRUE) {
+        puts("LCD: ultimo bloco QSPI sem confirmacao");
+        abort();
+    }
     bs_wipe(s_native_frame, JC_FRAME_BYTES);
+    bs_wipe(s_native_band, sizeof(s_native_band));
+    xSemaphoreGive(s_done);
 }
 #endif
 #endif

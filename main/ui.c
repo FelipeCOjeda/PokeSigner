@@ -68,10 +68,12 @@ static int touch_zone(void) {
     return x * 3 / LCD_W + 1; // back/cancel, confirm/menu, next
 }
 
-static int touch_action(int hold_ms, int timeout_ms, int (*abort_cb)(void), int choice_count, remote_ev_t *remote) {
+static int touch_action(int hold_ms, int timeout_ms, int (*abort_cb)(void), int choice_count, remote_ev_t *remote, bool diagnose) {
     const int64_t t0 = esp_timer_get_time();
     int armed = 0, held_zone = 0;
     int64_t down = 0;
+    int64_t report = t0 + 5000000;
+    unsigned idle = 0, contacts = 0, errors = 0, outside = 0;
     for (;;) {
         if (abort_cb && abort_cb()) return BTN_TIMEOUT;
         if (remote && s_remote && xQueueReceive(s_remote, remote, 0) == pdTRUE) return BTN_REMOTE;
@@ -81,18 +83,30 @@ static int touch_action(int hold_ms, int timeout_ms, int (*abort_cb)(void), int 
         if (choice_count) {
             int x, y;
             zone = touch_read(&x, &y);
+            if (diagnose) {
+                if (zone < 0) errors++;
+                else if (!zone) idle++;
+                else contacts++;
+            }
             if (zone > 0) {
                 if (y >= LCD_H - TOUCH_FOOTER_HEIGHT) zone = x * 3 / LCD_W + 1;
                 else {
                     const int row = (y / TPX - 4);
                     const int index = row >= 0 ? row / 3 * 2 + (x >= LCD_W / 2) : -1;
                     const int local_col = x / TPX % (GW / 2);
-                    zone = index >= 0 && index < choice_count && local_col >= 1 &&
-                           local_col < GW / 2 - 1 ? index + 4 : -1;
+                    zone = index >= 0 && index < choice_count &&
+                           (diagnose || (local_col >= 1 && local_col < GW / 2 - 1)) ? index + 4 : -1;
                 }
+                if (diagnose && zone < 4) outside++;
             }
         } else {
             zone = touch_zone();
+        }
+        if (diagnose && now >= report) {
+            printf("DADOS TOUCH: repouso=%u contatos=%u fora=%u erros=%u pronto=%d\n",
+                   idle, contacts, outside, errors, armed);
+            idle = contacts = outside = errors = 0;
+            report = now + 5000000;
         }
         if (zone < 0 || (zone > 0 && held_zone && zone != held_zone)) {
             armed = 0;
@@ -136,7 +150,7 @@ static int pressed_rej(void) { return lvl(BTN_REJ); }
 // tap, BTN_REJECT for the reject button, BTN_REMOTE for a phone event (ev filled).
 static int wait_input(int hold_ms, int timeout_ms, int (*abort_cb)(void), remote_ev_t *ev) {
 #if CONFIG_PS_BOARD_S3_TOUCH
-    return touch_action(hold_ms, timeout_ms, abort_cb, 0, ev);
+    return touch_action(hold_ms, timeout_ms, abort_cb, 0, ev, false);
 #else
     int64_t t0 = esp_timer_get_time();
     while (pressed_main() || pressed_rej()) vTaskDelay(pdMS_TO_TICKS(10));
@@ -541,7 +555,7 @@ void ui_seed_words(const char *mnemonic) {
         UI_UNLOCK();
         memset(s_boxes, 0, sizeof(s_boxes));
 #if CONFIG_PS_BOARD_S3_TOUCH
-        while (touch_action(100000, 0, NULL, 0, NULL) != BTN_SHORT) {}
+        while (touch_action(100000, 0, NULL, 0, NULL, false) != BTN_SHORT) {}
 #else
         ui_wait_button(100000, 0, NULL);
 #endif
@@ -606,10 +620,12 @@ static int pick(const char *title, const char *info, const char *const *opts, in
             for (int j = 0; j < length && j < 2 * width; j++)
                 G.ch[first_line + j / width][col + 1 + j % width] = label[j];
         }
+        if (dice) puts("DADOS LCD: desenhando");
         g_show();
         memset(&G, 0, sizeof(G));
         UI_UNLOCK();
-        const int action = touch_action(700, 0, NULL, count, NULL);
+        if (dice) puts("DADOS LCD: quadro concluido");
+        const int action = touch_action(700, 0, NULL, count, NULL, dice != 0);
         if (action >= 10) return first + action - 10;
         if (action == BTN_SHORT && first + count < n) page++;
         if (action == BTN_REJECT && page > 0) page--;
@@ -836,7 +852,7 @@ void ui_qr_text(const char *value) {
     disp_qr(qr, (LCD_W - side) / 2, (LCD_H - TOUCH_FOOTER_HEIGHT - side) / 2,
             QR_PX, 0, 0, 0, NULL, 0);
     UI_UNLOCK();
-    touch_action(0, QR_TIMEOUT_MS, NULL, 0, NULL);
+    touch_action(0, QR_TIMEOUT_MS, NULL, 0, NULL, false);
 }
 #endif
 

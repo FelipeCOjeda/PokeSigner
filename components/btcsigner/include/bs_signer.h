@@ -36,6 +36,8 @@ uint32_t bs_signer_fingerprint(void);
 
 // JSON: {"fingerprint":"..","network":"..","wpkh":"<descriptor>","tr":"<descriptor>"}
 // Watch-only formats 0=xpub, 1=key origin + xpub, 2=receive, 3=change.
+// BlueWallet mainnet account 0, either as structured JSON or as an extended key.
+int bs_signer_account_bluewallet(int taproot, int json, char *out, size_t outlen);
 int bs_signer_account_watch(int testnet, int taproot, uint32_t account, int format,
                             char *out, size_t outlen);
 int bs_signer_get_info(int testnet, uint32_t account, char *out, size_t outlen);

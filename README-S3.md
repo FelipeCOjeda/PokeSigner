@@ -59,6 +59,8 @@ A seed fica em NVS, junto com a passphrase. O perfil de referência não provisi
 
 ## Watch-only e PSBT
 
+Na BlueWallet use **Adicionar carteira → Importar carteira** e escaneie **XPUB BIP84 → BLUEWALLET** para Native SegWit ou **XPUB BIP86 → BLUEWALLET** para Taproot. O QR inclui o caminho da conta e o fingerprint mestre de oito caracteres. O QR simples de BIP84 é `zpub`. Para Taproot, use o QR BlueWallet ou um descriptor `tr(...)` para levar o tipo de script junto da chave pública.
+
 - **QR watch-only.** Em **XPUB BIP84** ou **XPUB BIP86**, escolha UR `crypto-account`, xpub, `accountOrigin` no formato `[fingerprint/84h/0h/0h]xpub…` (ou 86h), ou os descriptors de recebimento e troco com checksum. Os QRs usam mainnet, conta 0. O app também pode pedir informações de conta pelo protocolo BLE existente.
 - **PSBT pelo BLE.** Pareie usando o código exibido na tela. Envie uma PSBT v0 pelo cliente do PokeSigner. Toque em **Avançar** para passar pelas páginas de rede, destinos, valores, taxa e troco. Na última página, segure **OK** por dois segundos e solte para aprovar. **Voltar** cancela. O telefone pode cancelar, mas a aprovação exige o toque local. O firmware usa o assinador BIP84/BIP86 trazido do projeto e retorna a PSBT ao app. Também há QR UR `crypto-psbt` após a assinatura.
 - **microSD em scaffold.** O menu **MicroSD** procura `unsigned.psbt` binário na raiz do cartão. O perfil monta FAT sem formatar, lê tamanho e magic dentro do limite do protocolo e desmonta. Esse teste indica apenas que há um cabeçalho compatível. A ligação do arquivo ao fluxo de assinatura e a criação de `signed.psbt` ficam pendentes. Nenhum arquivo é escrito nesse caminho.

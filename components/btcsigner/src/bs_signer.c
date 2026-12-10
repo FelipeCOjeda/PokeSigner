@@ -143,9 +143,9 @@ static int descsum(const char *s, char out[9]) {
     return 0;
 }
 
-static int xpub_at(const uint32_t *path, size_t depth, int testnet, char *out, size_t outlen) {
+static int xpub_at(const uint32_t *path, size_t depth, uint32_t ver, char *out, size_t outlen) {
     uint8_t priv[32], chain[32], ser[78];
-    uint32_t pfp = 0, ver = testnet ? 0x043587CF : 0x0488B21E, child = path[depth - 1];
+    uint32_t pfp = 0, child = path[depth - 1];
     if (derive(path, depth, priv, chain, &pfp)) return BS_ERR_CRYPTO;
     ser[0] = ver >> 24; ser[1] = ver >> 16; ser[2] = ver >> 8; ser[3] = ver;
     ser[4] = (uint8_t)depth;
@@ -164,7 +164,7 @@ int bs_signer_account_watch(int testnet, int taproot, uint32_t account, int form
     const uint32_t purpose = taproot ? 86 : 84, coin = testnet ? 1 : 0;
     const uint32_t path[] = {H(purpose), H(coin), H(account)};
     char xpub[120], origin[64];
-    const int err = xpub_at(path, 3, testnet, xpub, sizeof(xpub));
+    const int err = xpub_at(path, 3, testnet ? 0x043587CF : 0x0488B21E, xpub, sizeof(xpub));
     if (err) return err;
     snprintf(origin, sizeof(origin), "%08" PRIx32 "/%" PRIu32 "h/%" PRIu32 "h/%" PRIu32 "h",
              g_fp, purpose, coin, account);
@@ -178,6 +178,22 @@ int bs_signer_account_watch(int testnet, int taproot, uint32_t account, int form
         if (n < 0 || (size_t)n >= sizeof(descriptor) || descsum(descriptor, checksum)) return BS_ERR_BUFFER;
         n = snprintf(out, outlen, "%s#%s", descriptor, checksum);
     }
+    return n >= 0 && (size_t)n < outlen ? BS_OK : BS_ERR_BUFFER;
+}
+
+int bs_signer_account_bluewallet(int taproot, int json, char *out, size_t outlen) {
+    if (!g_ready || !out || !outlen) return BS_ERR_BUFFER;
+    const unsigned purpose = taproot ? 86 : 84;
+    const uint32_t path[] = {H(purpose), H(0), H(0)};
+    // SLIP-132 zpub preserves Native SegWit in prefix-based importers.
+    const uint32_t version = taproot ? 0x0488B21E : 0x04B24746;
+    if (!json) return xpub_at(path, 3, version, out, outlen);
+    char key[120];
+    const int err = xpub_at(path, 3, version, key, sizeof(key));
+    if (err) return err;
+    const int n = snprintf(out, outlen,
+        "{\"ExtPubKey\":\"%s\",\"MasterFingerprint\":\"%08" PRIX32 "\","
+        "\"AccountKeyPath\":\"m/%u'/0'/0'\"}", key, g_fp, purpose);
     return n >= 0 && (size_t)n < outlen ? BS_OK : BS_ERR_BUFFER;
 }
 
@@ -239,7 +255,7 @@ int bs_signer_get_info(int testnet, uint32_t account, char *out, size_t outlen) 
     for (int t = 0; t < 2; t++) {
         uint32_t path[3] = {H(T[t].purpose), H(coin), H(account)};
         char xpub[120], origin[64], d[2][300], cs[2][9];
-        if (xpub_at(path, 3, testnet, xpub, sizeof(xpub))) return BS_ERR_CRYPTO;
+        if (xpub_at(path, 3, testnet ? 0x043587CF : 0x0488B21E, xpub, sizeof(xpub))) return BS_ERR_CRYPTO;
         snprintf(origin, sizeof(origin), "%08" PRIx32 "/%" PRIu32 "h/%" PRIu32 "h/%" PRIu32 "h",
                  g_fp, T[t].purpose, coin, account);
         for (int c = 0; c < 2; c++) {

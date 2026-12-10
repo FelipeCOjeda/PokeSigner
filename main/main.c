@@ -928,15 +928,16 @@ static void worker_task(void *arg) {
 
 static void show_xpub(int taproot) {
 #if CONFIG_PS_BOARD_S3_TOUCH
-    static const char *const formats[] = {"QR UR", "XPUB", "ACCOUNT ORIGIN",
-                                          "RECEBER", "TROCO", "VOLTAR"};
+    const char *const formats[] = {"BLUEWALLET", "QR UR", taproot ? "XPUB BRUTA" : "ZPUB SEGWIT",
+                                   "ACCOUNT ORIGIN", "RECEBER", "TROCO", "VOLTAR"};
     const int format = ui_pick(taproot ? "BIP86 TAPROOT" : "BIP84 SEGWIT",
-                               "Formato watch-only", formats, 6, 0);
-    if (format == 5) return;
-    if (format != 0) {
+                              "Formato watch-only", formats, 7, 0);
+    if (format < 0 || format == 6) return;
+    if (format != 1) {
         char value[256];
-        if (bs_signer_account_watch(0, taproot, 0, format - 1, value, sizeof(value)) == BS_OK)
-            ui_qr_text(value);
+        const int err = format <= 2 ? bs_signer_account_bluewallet(taproot, format == 0, value, sizeof(value))
+                                    : bs_signer_account_watch(0, taproot, 0, format - 2, value, sizeof(value));
+        if (err == BS_OK) ui_qr_text(value);
         return;
     }
 #endif

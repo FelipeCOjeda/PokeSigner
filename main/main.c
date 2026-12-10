@@ -612,8 +612,8 @@ static void physical_entropy(uint8_t out[32], int dice) {
         if (n >= min) options[k++] = "FINALIZAR";
         char title[32], info[48];
         snprintf(title, sizeof(title), "%s %d/%d", dice ? "DADO" : "MOEDA", n, max);
-        snprintf(info, sizeof(info), "Registre o resultado. Minimo %d.", min);
-        int action = ui_pick(title, info, options, k, 0);
+        snprintf(info, sizeof(info), "%s Minimo %d.", dice ? "Toque na face." : "Toque no resultado.", min);
+        int action = dice ? ui_pick_dice(title, info, options, k) : ui_pick(title, info, options, k, 0);
         if (action >= 0 && action < values) transcript[2 + n++] = (uint8_t)(action + 1);
         else if (action == undo && undo >= 0) transcript[2 + --n] = 0;
         else if (action == done && done >= 0) break;

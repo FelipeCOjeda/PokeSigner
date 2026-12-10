@@ -45,8 +45,10 @@ int touch_read(int *x, int *y) {
     const uint8_t request[] = {0xb5, 0xab, 0xa5, 0x5a, 0, 0, 0, sizeof(data), 0, 0, 0};
     if (!device || i2c_master_transmit(device, request, sizeof(request), 30) != ESP_OK ||
         i2c_master_receive(device, data, sizeof(data), 30) != ESP_OK) return -1;
+    // The controller can return a gesture report after lifting the finger.
+    // It may retain coordinates from the previous contact in that report.
     const int count = data[1];
-    if (count == 0) return 0;
+    if (data[0] != 0 || count == 0) return 0;
     if (count != 1) return -1;
     const int raw_x = ((data[2] & 0x0f) << 8) | data[3];
     const int raw_y = ((data[4] & 0x0f) << 8) | data[5];

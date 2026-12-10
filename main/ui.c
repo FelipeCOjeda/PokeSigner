@@ -556,7 +556,7 @@ void ui_seed_words(const char *mnemonic) {
 
 // Option picker driven only by the device buttons: short press = next option,
 // hold ~0.7 s = choose, extra "reject" button (if any) = previous option.
-int ui_pick(const char *title, const char *info, const char *const *opts, int n, int start) {
+static int pick(const char *title, const char *info, const char *const *opts, int n, int start, int dice) {
     if (!s_disp || n <= 0) return -1;
 #if CONFIG_PS_BOARD_S3_TOUCH
     const int rows = (GH - 4) / 3;
@@ -586,6 +586,20 @@ int ui_pick(const char *title, const char *info, const char *const *opts, int n,
             for (int r = row; r < row + 3; r++) {
                 for (int c = 1; c < GW / 2 - 1; c++) G.bg[r][col + c] = P_WHITE;
             }
+            if (dice && first + i < 6) {
+                // 3 x 3 pip positions, row-major, with a contrasting die face.
+                static const uint16_t pips[6] = {0x010, 0x101, 0x111, 0x145, 0x155, 0x16d};
+                const int left = col + (GW / 2 - 3) / 2;
+                for (int y = 0; y < 3; y++) {
+                    for (int x = 0; x < 3; x++) {
+                        G.bg[row + y][left + x] = P_PURPLE;
+                        G.fg[row + y][left + x] = P_WHITE;
+                        if (pips[first + i] & (1u << (y * 3 + x)))
+                            G.ch[row + y][left + x] = 0x14;
+                    }
+                }
+                continue;
+            }
             const int width = GW / 2 - 2;
             const int length = strlen(label);
             const int first_line = length > width ? row : row + 1;
@@ -601,6 +615,7 @@ int ui_pick(const char *title, const char *info, const char *const *opts, int n,
         if (action == BTN_REJECT && page > 0) page--;
     }
 #else
+    (void)dice;
     int idx = start >= 0 && start < n ? start : 0;
     for (;;) {
         lay_begin();
@@ -622,6 +637,14 @@ int ui_pick(const char *title, const char *info, const char *const *opts, int n,
     memset(s_boxes, 0, sizeof(s_boxes));
     return idx;
 #endif
+}
+
+int ui_pick(const char *title, const char *info, const char *const *opts, int n, int start) {
+    return pick(title, info, opts, n, start, 0);
+}
+
+int ui_pick_dice(const char *title, const char *info, const char *const *opts, int n) {
+    return pick(title, info, opts, n, 0, 1);
 }
 
 /* ------------------------------------------------------------ review */

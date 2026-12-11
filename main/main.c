@@ -193,8 +193,13 @@ static void orient_save(uint8_t o) {
     if (nvs_open(NVS_NS, NVS_READWRITE, &h) == ESP_OK) { nvs_set_u8(h, "orient", o); nvs_commit(h); nvs_close(h); }
 }
 
-static int ble_load(void) {   // Bluetooth on (default) or off
-    nvs_handle_t h; uint8_t v = 1;
+static int ble_load(void) {
+    nvs_handle_t h;
+#if CONFIG_PS_BOARD_S3_TOUCH
+    uint8_t v = 0;
+#else
+    uint8_t v = 1;
+#endif
     if (nvs_open(NVS_NS, NVS_READONLY, &h) == ESP_OK) { nvs_get_u8(h, "ble", &v); nvs_close(h); }
     return v != 0;
 }
@@ -764,7 +769,7 @@ static void setup_seed_device(seed_store_t *s) {
 
 /* ------------------------------------------------------------ worker */
 
-enum { SRC_BLE = 0, SRC_USB = 1 };
+enum { SRC_BLE = 0, SRC_USB = 1, SRC_SD = 2 };
 // payload: BLE receive buffer (released with ble_release_rx) or, for USB, a heap
 // buffer owned by the job (freed after it).
 typedef struct { uint8_t cmd; const uint8_t *payload; size_t len; uint8_t src; } job_t;
@@ -789,13 +794,18 @@ static int disconnected(void) { return s_src == SRC_BLE && !ble_connected(); }
 static void on_control(uint8_t cmd, const uint8_t *payload, size_t len) { ui_remote_event(cmd, payload, len); }
 
 static void phone_status(const char *m) {
-    if (s_src == SRC_USB) printf("[placa] %s\n", m);
+    if (s_src != SRC_BLE) printf("[placa] %s\n", m);
     else ble_send(RSP_STATUS, (const uint8_t *)m, strlen(m));
 }
 
 static void reply_err(const char *msg) {
     if (s_src == SRC_USB) printf("\n@@PSBTERR@@ %s\n", msg);
-    else ble_send(RSP_ERROR, (const uint8_t *)msg, strlen(msg));
+    else if (s_src == SRC_BLE) ble_send(RSP_ERROR, (const uint8_t *)msg, strlen(msg));
+    else {
+        ui_msg("PSBT RECUSADA", msg, NULL, C_RED);
+        vTaskDelay(pdMS_TO_TICKS(1600));
+        ui_refresh_idle();
+    }
 }
 
 static size_t s_qr_len;   // signed PSBT in s_out to show as QR (0 = none)
@@ -866,6 +876,18 @@ static void handle_sign(const uint8_t *psbt, size_t len) {
     r = bs_psbt_sign(&s_psbt, s_out, sizeof(s_out), &olen);
     if (r) { printf("[PSBT] erro ao assinar: %s\n", bs_strerror(r)); reply_err(bs_strerror(r)); ui_refresh_idle(); return; }
     printf("[PSBT] assinado (%u entradas), enviando %u bytes\n", (unsigned)s_psbt.n_sign, (unsigned)olen);
+#if CONFIG_PS_BOARD_S3_TOUCH
+    if (s_src == SRC_SD) {
+        const char *err = psbt_sd_write(s_out, olen);
+        if (!err) ui_celebrate("Salva no microSD.", "Escaneie o QR.");
+        else {
+            ui_msg("LEIA O QR NA TELA", err, NULL, C_YELLOW);
+            vTaskDelay(pdMS_TO_TICKS(1800));
+        }
+        s_qr_len = olen;
+        return;
+    }
+#endif
     int sent;
     if (s_src == SRC_USB) {
         size_t cap = (olen + 2) / 3 * 4 + 1;
@@ -885,7 +907,7 @@ static void handle_sign(const uint8_t *psbt, size_t len) {
 static int job_pending(void) { return uxQueueMessagesWaiting(s_jobs) > 0; }
 
 static void job_done(job_t *j) {
-    if (j->src == SRC_USB) free((void *)j->payload);
+    if (j->src != SRC_BLE) free((void *)j->payload);
     else ble_release_rx();
     s_src = SRC_BLE;
 }
@@ -988,6 +1010,8 @@ static void show_home_qr(void) {
 // Opened by holding the button on the idle screen.
 static void device_menu(void) {
 #if CONFIG_PS_BOARD_S3_TOUCH
+    uint8_t *card_psbt = NULL;
+    size_t card_len = 0;
     if (xSemaphoreTake(s_screen_action, 0) != pdTRUE) return;
 #endif
     s_menu = 1;
@@ -997,9 +1021,9 @@ static void device_menu(void) {
         const char *o[] = {"QR CODE - XPUB BIP 84", s_ble_on ? "DESLIGAR BLE" : "LIGAR BLE", "MICROSD", "SAIR"};
         int r = ui_pick("POKESIGNER", "Watch-only e transporte", o, 4, 0);
         if (r == 2) {
-            const int rc = psbt_sd_inspect();
-            ui_msg("MICROSD", rc == 0 ? "Cabecalho PSBT encontrado." : "Cartao ou PSBT indisponivel.",
-                   "Importacao/exportacao em scaffold.", rc == 0 ? C_WHITE : C_RED);
+            const char *err = s_ble_on ? "Desligue BLE e reinicie." : psbt_sd_read(&card_psbt, &card_len);
+            if (!err) break;
+            ui_msg("MICROSD", err, "AVANCAR: voltar", C_RED);
             while (ui_wait_button(100000, 0, NULL) != BTN_SHORT) {}
             continue;
         }
@@ -1030,6 +1054,15 @@ static void device_menu(void) {
     ui_refresh_idle();
 #if CONFIG_PS_BOARD_S3_TOUCH
     xSemaphoreGive(s_screen_action);
+    if (card_psbt) {
+        job_t j = {CMD_SIGN_PSBT, card_psbt, card_len, SRC_SD};
+        if (xQueueSend(s_jobs, &j, 0) != pdTRUE) {
+            free(card_psbt);
+            ui_msg("TENTE NOVAMENTE", "Assinador ocupado.", NULL, C_RED);
+            vTaskDelay(pdMS_TO_TICKS(1500));
+            ui_refresh_idle();
+        }
+    }
 #endif
 }
 

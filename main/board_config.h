@@ -42,7 +42,7 @@
 #define PS_S3_TOUCH_FLIP_X PS_S3_LANDSCAPE
 #define PS_S3_TOUCH_FLIP_Y 0
 
-// SDSPI on SPI3. This scaffold opens the PSBT file for reading only.
+// SDSPI on SPI3 for importing unsigned.psbt and exporting signed.psbt.
 #define PS_S3_SD_MOSI 16
 #define PS_S3_SD_MISO 17
 #define PS_S3_SD_SCLK 18

@@ -483,6 +483,7 @@ void ui_passkey(uint32_t code) {
     UI_LOCK();
 #if CONFIG_PS_BOARD_S3_TOUCH
     if (s_modal) { UI_UNLOCK(); return; }
+    s_idle_visible = 0;
 #endif
     lay_begin();
     box_t *b = lay_box(); b->fill = 1;

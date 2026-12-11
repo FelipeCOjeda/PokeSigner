@@ -16,7 +16,7 @@
           "offset": 32768
         },
         {
-          "path": "pokesigner-s3-teclado-completo.bin",
+          "path": "pokesigner-s3-pareamento.bin",
           "offset": 65536
         }
       ]

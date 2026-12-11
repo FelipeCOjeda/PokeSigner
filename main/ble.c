@@ -48,6 +48,7 @@ typedef struct {
 } ble_ui_event_t;
 
 static QueueHandle_t s_ui_queue;
+static struct ble_npl_callout s_reconnect_security;
 
 static void ble_ui_task(void *arg) {
     ble_ui_event_t event;
@@ -210,6 +211,28 @@ void ble_forget_bonds(void) {
     if (ble_connected()) ble_gap_terminate(s_conn, BLE_ERR_REM_USER_CONN_TERM);
 }
 
+static void request_security(uint16_t conn) {
+    int rc = ble_gap_security_initiate(conn);
+    if (rc && rc != BLE_HS_EALREADY) printf("[BLE] inicio da seguranca: 0x%X\n", rc);
+}
+
+#if CONFIG_PS_BOARD_S3_TOUCH
+static bool has_saved_bond(uint16_t conn) {
+    struct ble_gap_conn_desc desc;
+    if (ble_gap_conn_find(conn, &desc) != 0) return false;
+    const struct ble_store_key_sec key = {.peer_addr = desc.peer_id_addr};
+    struct ble_store_value_sec value;
+    return ble_store_read_our_sec(&key, &value) == 0 && value.ltk_present;
+}
+
+static void reconnect_security(struct ble_npl_event *event) {
+    struct ble_gap_conn_desc desc;
+    if (ble_connected() && ble_gap_conn_find(s_conn, &desc) == 0 && !desc.sec_state.encrypted) {
+        request_security(s_conn);
+    }
+}
+#endif
+
 static int gap_event(struct ble_gap_event *ev, void *arg) {
     switch (ev->type) {
     case BLE_GAP_EVENT_CONNECT:
@@ -217,14 +240,23 @@ static int gap_event(struct ble_gap_event *ev, void *arg) {
             s_conn = ev->connect.conn_handle; s_mtu = 23; rx_reset();
             printf("[BLE] conectado\n");
             show_link(UI_CONNECTED);
-            // Request security even on a first connection. Signy can wait for this bond.
-            int rc = ble_gap_security_initiate(s_conn);
-            if (rc && rc != BLE_HS_EALREADY) printf("[BLE] inicio da seguranca: 0x%X\n", rc);
+#if CONFIG_PS_BOARD_S3_TOUCH
+            // On reconnection, let Android finish GATT setup before requesting encryption.
+            // RX still requires an encrypted, authenticated connection for every command.
+            if (has_saved_bond(s_conn)) {
+                printf("[BLE] reconexao: aguardando notificacoes\n");
+                if (ble_npl_callout_reset(&s_reconnect_security, ble_npl_time_ms_to_ticks32(8000)) == 0) break;
+            }
+#endif
+            request_security(s_conn);
         } else {
             advertise();
         }
         break;
     case BLE_GAP_EVENT_DISCONNECT:
+#if CONFIG_PS_BOARD_S3_TOUCH
+        ble_npl_callout_stop(&s_reconnect_security);
+#endif
         printf("[BLE] desconectado (motivo=0x%X)\n", ev->disconnect.reason);
         s_conn = BLE_HS_CONN_HANDLE_NONE; rx_reset();
         show_link(UI_ADV);
@@ -236,9 +268,24 @@ static int gap_event(struct ble_gap_event *ev, void *arg) {
     case BLE_GAP_EVENT_MTU:
         s_mtu = ev->mtu.value;
         break;
+    case BLE_GAP_EVENT_SUBSCRIBE:
+#if CONFIG_PS_BOARD_S3_TOUCH
+        if (ev->subscribe.attr_handle == s_tx_handle && ev->subscribe.cur_notify) {
+            printf("[BLE] notificacoes ativas (%s)\n",
+                   ev->subscribe.reason == BLE_GAP_SUBSCRIBE_REASON_RESTORE ? "restauradas" : "solicitadas");
+            if (ble_npl_callout_is_active(&s_reconnect_security)) {
+                // Run after the current ATT write handler has sent its response.
+                ble_npl_callout_reset(&s_reconnect_security, ble_npl_time_ms_to_ticks32(100));
+            }
+        }
+#endif
+        break;
     case BLE_GAP_EVENT_ENC_CHANGE: {
         struct ble_gap_conn_desc d;
         if (ev->enc_change.status == 0 && ble_gap_conn_find(ev->enc_change.conn_handle, &d) == 0) {
+#if CONFIG_PS_BOARD_S3_TOUCH
+            ble_npl_callout_stop(&s_reconnect_security);
+#endif
             printf("[BLE] canal cifrado (autenticado=%d, pareado=%d)\n",
                    d.sec_state.authenticated, d.sec_state.bonded);
             show_link(d.sec_state.authenticated ? UI_SECURE : UI_CONNECTED);
@@ -381,6 +428,9 @@ void ble_start(const char *name, ble_request_cb cb, ble_request_cb control_cb) {
 #endif
     esp_err_t e = nimble_port_init();
     if (e != ESP_OK) { printf("[BLE] ERRO ao iniciar o Bluetooth: %s\n", esp_err_to_name(e)); return; }
+#if CONFIG_PS_BOARD_S3_TOUCH
+    ble_npl_callout_init(&s_reconnect_security, nimble_port_get_dflt_eventq(), reconnect_security, NULL);
+#endif
     ble_hs_cfg.sync_cb = on_sync;
     ble_hs_cfg.reset_cb = on_reset;
     ble_hs_cfg.store_status_cb = ble_store_util_status_rr;

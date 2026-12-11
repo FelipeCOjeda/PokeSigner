@@ -2,6 +2,7 @@
 #if CONFIG_PS_BOARD_S3_TOUCH
 #include "board_config.h"
 #include "ble.h"
+#include "bs_encode.h"
 #include "driver/spi_master.h"
 #include "esp_vfs_fat.h"
 #include "sdmmc_cmd.h"
@@ -19,6 +20,8 @@
 #define PS_SD_ROOT "/psbtsd"
 
 #define PS_SD_INPUT PS_SD_ROOT "/unsigned.psbt"
+#define PS_SD_TEXT PS_SD_ROOT "/unsigned.txt"
+#define PS_SD_TEXT_CAP (((PROTO_MAX_PAYLOAD + 2) / 3) * 4 + 1024)
 #define PS_SD_OUTPUT PS_SD_ROOT "/signed.psbt"
 #define PS_SD_TEMP PS_SD_ROOT "/signed.tmp"
 
@@ -75,22 +78,32 @@ const char *psbt_sd_read(uint8_t **out, size_t *length) {
     sdmmc_card_t *card = mount_card();
     if (!card) return "Cartao indisponivel.";
     FILE *in = fopen(PS_SD_INPUT, "rb");
-    const char *err = "Falta unsigned.psbt na raiz.";
+    if (!in && errno == ENOENT) in = fopen(PS_SD_TEXT, "rb");
+    const char *err = "Falta unsigned.psbt ou unsigned.txt.";
     if (in) {
         const long size = fseek(in, 0, SEEK_END) == 0 ? ftell(in) : -1;
         err = "Tamanho de PSBT invalido.";
-        if (size >= 6 && size <= PROTO_MAX_PAYLOAD && fseek(in, 0, SEEK_SET) == 0) {
+        if (size >= 6 && size <= PS_SD_TEXT_CAP && fseek(in, 0, SEEK_SET) == 0) {
             uint8_t *buf = malloc((size_t)size);
             err = "Memoria insuficiente.";
             if (buf) {
-                if (fread(buf, 1, (size_t)size, in) != (size_t)size || fgetc(in) != EOF || ferror(in))
-                    err = "Falha ao ler unsigned.psbt.";
-                else if (memcmp(buf, "psbt\xff", 5) != 0)
-                    err = "Use uma PSBT binaria.";
-                else {
-                    *out = buf;
-                    *length = (size_t)size;
-                    err = NULL;
+                if (fread(buf, 1, (size_t)size, in) != (size_t)size || fgetc(in) != EOF || ferror(in)) {
+                    err = "Falha ao ler arquivo PSBT.";
+                } else {
+                    int binary_size = (int)size;
+                    if (memcmp(buf, "psbt\xff", 5) != 0) {
+                        const size_t bom = size >= 3 && !memcmp(buf, "\xef\xbb\xbf", 3) ? 3 : 0;
+                        binary_size = bs_base64_decode((const char *)buf + bom, (size_t)size - bom,
+                                                       buf, (size_t)size);
+                    }
+                    if (binary_size < 6 || binary_size > PROTO_MAX_PAYLOAD ||
+                        memcmp(buf, "psbt\xff", 5) != 0) {
+                        err = "PSBT binaria ou Base64 invalida.";
+                    } else {
+                        *out = buf;
+                        *length = (size_t)binary_size;
+                        err = NULL;
+                    }
                 }
                 if (err) free(buf);
             }

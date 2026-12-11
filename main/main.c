@@ -195,11 +195,7 @@ static void orient_save(uint8_t o) {
 
 static int ble_load(void) {
     nvs_handle_t h;
-#if CONFIG_PS_BOARD_S3_TOUCH
-    uint8_t v = 0;
-#else
     uint8_t v = 1;
-#endif
     if (nvs_open(NVS_NS, NVS_READONLY, &h) == ESP_OK) { nvs_get_u8(h, "ble", &v); nvs_close(h); }
     return v != 0;
 }

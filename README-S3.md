@@ -61,13 +61,13 @@ Na configuração inicial, toque em **Resgatar carteira**. O firmware aceita bac
 1. Escolha **Dados** ou **Moeda**. Registre de 3 a 48 jogadas de d6 ou de 12 a 144 lançamentos de moeda. O firmware mistura o tipo, a contagem e os resultados com uma coleta independente do RNG do ESP32-S3 via SHA-256.
 2. Anote as 24 palavras BIP39 em ordem. São quatro palavras por tela. Use **Avançar** e responda às quatro posições sorteadas.
 3. Escolha **Nenhuma**, **Pokémon** ou **Personalizada**. Para Pokémon, anote o número Dex com três dígitos e digite-o de novo. A passphrase BIP39 segue o formato do app `pokemon:<dex sem zeros à esquerda>:<Nome>`, por exemplo `pokemon:74:Geodude`. O sorteio vem de uma leitura separada do RNG. O conjunto de 151 opções oferece cerca de 7,2 bits. A opção personalizada aceita os caracteres ASCII oferecidos pelo teclado e pede a digitação completa novamente.
-4. O perfil S3 grava a carteira somente depois dessas etapas. O BLE é iniciado depois da geração, da verificação e da derivação. Segure **OK** na tela inicial para abrir o menu. O menu permite desligar ou religar o BLE com reinício.
+4. O perfil S3 grava a carteira somente depois dessas etapas. O BLE é iniciado depois da geração, da verificação e da derivação. Toque em **OK** na tela inicial para abrir o menu. O menu permite desligar ou religar o BLE com reinício.
 
 A seed fica em NVS, junto com a passphrase. O perfil de referência não provisiona criptografia de flash/NVS, secure boot ou PIN. Trate o firmware como protótipo e use uma seed descartável. O S3 tem um namespace separado dos perfis anteriores.
 
 ## Watch-only e PSBT
 
-- **QR watch-only.** Escolha **QR CODE - XPUB BIP 84** para exibir o descriptor Native SegWit da conta 0 em mainnet, com chave pública, fingerprint mestre e checksum. Escaneie pelo fluxo de importação da BlueWallet ou do Sparrow. O app também pode pedir informações da conta pelo protocolo BLE existente.
+- **QR watch-only.** Na tela inicial, toque em **Avançar** para abrir **QR CODE - XPUB BIP 84** e exibir o descriptor Native SegWit da conta 0 em mainnet, com chave pública, fingerprint mestre e checksum. Escaneie pelo fluxo de importação da BlueWallet ou do Sparrow. Para manter o rádio desligado, toque em **OK → Desligar BLE → Reiniciar** antes de abrir o QR.
 - **PSBT pelo BLE.** Pareie usando o código exibido na tela. Envie uma PSBT v0 pelo cliente do PokeSigner. Toque em **Avançar** para passar pelas páginas de rede, destinos, valores, taxa e troco. Na última página, segure **OK** por dois segundos e solte para aprovar. **Voltar** cancela. O telefone pode cancelar, mas a aprovação exige o toque local. O firmware usa o assinador BIP84/BIP86 trazido do projeto e retorna a PSBT ao app. Também há QR UR `crypto-psbt` após a assinatura.
 - **microSD em scaffold.** O menu **MicroSD** procura `unsigned.psbt` binário na raiz do cartão. O perfil monta FAT sem formatar, lê tamanho e magic dentro do limite do protocolo e desmonta. Esse teste indica apenas que há um cabeçalho compatível. A ligação do arquivo ao fluxo de assinatura e a criação de `signed.psbt` ficam pendentes. Nenhum arquivo é escrito nesse caminho.
 

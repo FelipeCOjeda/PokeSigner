@@ -199,6 +199,18 @@ int ui_wait_button(int hold_ms, int timeout_ms, int (*abort_cb)(void)) {
     return r == BTN_REJECT ? BTN_SHORT : r;
 }
 
+#if CONFIG_PS_BOARD_S3_TOUCH
+int ui_home_action(int (*abort_cb)(void)) {
+    const int pressed = touch_action(0, 1000, abort_cb, 0, NULL, false, false);
+    if (!s_idle_visible) {
+        // Back dismisses the pairing screen without exporting anything.
+        if (pressed == BTN_REJECT && !s_modal) ui_refresh_idle();
+        return BTN_TIMEOUT;
+    }
+    return pressed;
+}
+#endif
+
 /* ------------------------------------------------------------ grid primitives */
 
 static void g_clear(void) {
@@ -421,6 +433,7 @@ void ui_idle(ui_link_t link) {
     s_link = link;
     if (!s_disp || s_modal) return;
     UI_LOCK();
+    if (s_modal) { UI_UNLOCK(); return; }
     char b1[24], b2[24];
     lay_begin();
     box_t *b = lay_box(); b->fill = 1;
@@ -433,7 +446,9 @@ void ui_idle(ui_link_t link) {
     else snprintf(b2, sizeof(b2), "BLE %s", sfx ? sfx + 1 : s_name);
     L_text(b, P_INK, b2);
 #if CONFIG_PS_BOARD_S3_TOUCH
-    L_text(b, P_PURPLE, "Segure OK: menu");
+    L_text(b, P_PURPLE, "QR CODE - XPUB BIP 84");
+    L_text(b, P_INK, "AVANCAR: mostrar QR");
+    L_text(b, P_INK, "OK: menu");
 #endif
     L_blank(b);
     if (link == UI_USB) L_text(b, P_PURPLE, T_ARROW " MODO CABO");
@@ -441,7 +456,9 @@ void ui_idle(ui_link_t link) {
     else if (link == UI_CONNECTED) L_text(b, P_PURPLE, T_ARROW " PAREANDO...");
     else L_text(b, P_INK, T_ARROW " AGUARDANDO");
     L_blank(b);
+#if !CONFIG_PS_BOARD_S3_TOUCH
     L_text(b, P_PURPLE, "Segure: menu");
+#endif
     lay_render();
     idle_sprite(SIGNY_OPEN);
     s_idle_visible = 1;
@@ -468,6 +485,9 @@ void ui_passkey(uint32_t code) {
     L_big(b, P_INK, c);
     L_blank(b);
     L_text(b, P_LAV, "Nao pediu? Ignore.");
+#if CONFIG_PS_BOARD_S3_TOUCH
+    L_text(b, P_INK, "VOLTAR: tela inicial");
+#endif
     lay_render();
     UI_UNLOCK();
 }

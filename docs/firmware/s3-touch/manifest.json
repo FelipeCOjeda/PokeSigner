@@ -16,7 +16,7 @@
           "offset": 32768
         },
         {
-          "path": "pokesigner-s3-signy.bin",
+          "path": "pokesigner-s3-qr-offline.bin",
           "offset": 65536
         }
       ]

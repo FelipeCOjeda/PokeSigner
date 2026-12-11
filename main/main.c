@@ -970,6 +970,21 @@ static void show_bip84_qr(void) {
         ui_qr_text(descriptor);
 }
 
+#if CONFIG_PS_BOARD_S3_TOUCH
+static int home_interrupted(void) {
+    return ui_is_modal() || job_pending();
+}
+
+static void show_home_qr(void) {
+    if (xSemaphoreTake(s_screen_action, 0) != pdTRUE) return;
+    ui_set_modal(1);
+    show_bip84_qr();
+    ui_set_modal(0);
+    ui_refresh_idle();
+    xSemaphoreGive(s_screen_action);
+}
+#endif
+
 // Opened by holding the button on the idle screen.
 static void device_menu(void) {
 #if CONFIG_PS_BOARD_S3_TOUCH
@@ -1186,8 +1201,15 @@ void app_main(void) {
     xTaskCreate(console_task, "console", 8192, NULL, 3, NULL);
 #endif
 
-    // hold the button on the idle screen (~0.7 s) = device menu
     for (;;) {
+#if CONFIG_PS_BOARD_S3_TOUCH
+        if (home_interrupted()) { vTaskDelay(pdMS_TO_TICKS(50)); continue; }
+        const int action = ui_home_action(home_interrupted);
+        if (home_interrupted()) continue;
+        if (action == BTN_SHORT) show_home_qr();
+        else if (action == BTN_LONG) device_menu();
+#else
+        // Hold the button on the idle screen (~0.7 s) to open the menu.
         vTaskDelay(pdMS_TO_TICKS(50));
         if (!ui_has_display() || ui_is_modal() || uxQueueMessagesWaiting(s_jobs) || !ui_button_down()) continue;
         int64_t t0 = esp_timer_get_time();
@@ -1195,5 +1217,6 @@ void app_main(void) {
         if (!ui_button_down() || ui_is_modal()) continue;
         while (ui_button_down()) vTaskDelay(pdMS_TO_TICKS(20));
         device_menu();
+#endif
     }
 }

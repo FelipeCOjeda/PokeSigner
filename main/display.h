@@ -2,6 +2,7 @@
 // Tile-based display in the spirit of 8-bit handhelds: a grid of 8x8 tiles
 // (20x10 at 2x on the C6 320x172 panel, 16x16 at 1x on the C3 128x128 panel).
 #include <stdint.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include "sdkconfig.h"
 #include "board.h"
@@ -36,6 +37,9 @@ typedef struct {
 #if CONFIG_PS_DISPLAY_ST7789
 void disp_sprite(const grid_t *frame, const char *const rows[16], int box_x, int box_y, int box_w, int box_h,
                  int dx, int dy, int scale, int sparkle, int bg_pal);
+#if CONFIG_PS_BOARD_S3_TOUCH
+void disp_signy_react(bool happy);
+#endif
 int  disp_init(uint8_t orientation);
 void disp_grid(const grid_t *g);
 void disp_set_orientation(uint8_t o);   // 0..3, landscape variants
@@ -44,6 +48,9 @@ void disp_qr(const uint8_t *qr, int qx, int qy, int px, int tx, int ty, int tsz,
 #else
 static inline void disp_qr(const uint8_t *q, int a, int b, int c, int d, int e, int f, const char *const *l, int n)
 { (void)q; (void)a; (void)b; (void)c; (void)d; (void)e; (void)f; (void)l; (void)n; }
+#if CONFIG_PS_BOARD_S3_TOUCH
+static inline void disp_signy_react(bool happy) { (void)happy; }
+#endif
 static inline int  disp_init(uint8_t o) { (void)o; return -1; }
 static inline void disp_grid(const grid_t *g) { (void)g; }
 static inline void disp_set_orientation(uint8_t o) { (void)o; }

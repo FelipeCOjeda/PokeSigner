@@ -48,6 +48,10 @@ idf.py -p PORT flash monitor
 
 Substitua `PORT` por sua porta, por exemplo `COM5` ou `/dev/ttyACM0`. Ao abrir a tela inicial, use somente uma carteira de teste até conferir os controles e o fluxo completo na sua placa.
 
+## Signy
+
+Signy aparece no rodapé das telas touch, inclusive durante o backup, a revisão de transações e a exibição de QR. Na tela inicial e nos dados, ele pisca enquanto aguarda. Na Guition, também sorri quando você toca numa opção e comemora a assinatura concluída.
+
 ## Resgatar uma carteira
 
 Na configuração inicial, toque em **Resgatar carteira**. O firmware aceita backups BIP39 de 12, 15, 18, 21 ou 24 palavras. Você pode digitar por letras ou pela posição de cada palavra na lista oficial. Use a passphrase original, ou o número Dex original se a carteira usava a passphrase Pokémon. O resgate valida o checksum antes de gravar. Em uma placa já configurada, o firmware abre a carteira armazenada ao iniciar.

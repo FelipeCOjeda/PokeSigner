@@ -68,10 +68,11 @@ static int touch_zone(void) {
     return x * 3 / LCD_W + 1; // back/cancel, confirm/menu, next
 }
 
-static int touch_action(int hold_ms, int timeout_ms, int (*abort_cb)(void), int choice_count, remote_ev_t *remote, bool diagnose) {
+static int touch_action(int hold_ms, int timeout_ms, int (*abort_cb)(void), int choice_count, remote_ev_t *remote, bool diagnose, int animate) {
     const int64_t t0 = esp_timer_get_time();
     int armed = 0, held_zone = 0;
-    int64_t down = 0;
+    int64_t down = 0, blink_at = t0 + 3200000;
+    bool blinking = false;
     int64_t report = t0 + 5000000;
     unsigned idle = 0, contacts = 0, errors = 0, outside = 0;
     for (;;) {
@@ -108,6 +109,18 @@ static int touch_action(int hold_ms, int timeout_ms, int (*abort_cb)(void), int 
             idle = contacts = outside = errors = 0;
             report = now + 5000000;
         }
+        if (animate && now >= blink_at && zone == 0) {
+            // Only public menu grids opt into idle redraw.
+            blinking = !blinking;
+            UI_LOCK();
+            if (blinking) disp_signy_react(false);
+            disp_grid(&G);
+            if (animate == 2)
+                disp_sprite(&G, blinking ? SIGNY_BLINK : SIGNY_OPEN,
+                            (LCD_W - 64) / 2, 144, 64, 64, 0, 0, 4, 0, P_LAV);
+            UI_UNLOCK();
+            blink_at = esp_timer_get_time() + (blinking ? 200000 : 3200000);
+        }
         if (zone < 0 || (zone > 0 && held_zone && zone != held_zone)) {
             armed = 0;
             held_zone = 0;
@@ -124,7 +137,12 @@ static int touch_action(int hold_ms, int timeout_ms, int (*abort_cb)(void), int 
 #if CONFIG_PS_S3_JC3248W535C
             // Register menu choices on contact. Each new picker waits for a
             // clean release before accepting another option, including after redraw.
-            if (choice_count && zone >= 4) return 10 + zone - 4;
+            if (choice_count && zone >= 4) {
+                UI_LOCK();
+                disp_signy_react(true);
+                UI_UNLOCK();
+                return 10 + zone - 4;
+            }
 #endif
             held_zone = zone;
             down = now;
@@ -150,7 +168,7 @@ static int pressed_rej(void) { return lvl(BTN_REJ); }
 // tap, BTN_REJECT for the reject button, BTN_REMOTE for a phone event (ev filled).
 static int wait_input(int hold_ms, int timeout_ms, int (*abort_cb)(void), remote_ev_t *ev) {
 #if CONFIG_PS_BOARD_S3_TOUCH
-    return touch_action(hold_ms, timeout_ms, abort_cb, 0, ev, false);
+    return touch_action(hold_ms, timeout_ms, abort_cb, 0, ev, false, false);
 #else
     int64_t t0 = esp_timer_get_time();
     while (pressed_main() || pressed_rej()) vTaskDelay(pdMS_TO_TICKS(10));
@@ -555,7 +573,7 @@ void ui_seed_words(const char *mnemonic) {
         UI_UNLOCK();
         memset(s_boxes, 0, sizeof(s_boxes));
 #if CONFIG_PS_BOARD_S3_TOUCH
-        while (touch_action(100000, 0, NULL, 0, NULL, false) != BTN_SHORT) {}
+        while (touch_action(100000, 0, NULL, 0, NULL, false, false) != BTN_SHORT) {}
 #else
         ui_wait_button(100000, 0, NULL);
 #endif
@@ -636,10 +654,16 @@ static int pick(const char *title, const char *info, const char *const *opts, in
             disp_sprite(&G, SIGNY_OPEN, (LCD_W - size) / 2, 144, size, size,
                         0, 0, scale, 0, P_LAV);
         }
-        memset(&G, 0, sizeof(G));
+        const int animate = welcome ? 2 : dice != 0;
+        if (!animate) memset(&G, 0, sizeof(G));
         UI_UNLOCK();
         if (dice) puts("DADOS LCD: quadro concluido");
-        const int action = touch_action(700, 0, NULL, count, NULL, dice != 0);
+        const int action = touch_action(700, 0, NULL, count, NULL, dice != 0, animate);
+        if (animate) {
+            UI_LOCK();
+            memset(&G, 0, sizeof(G));
+            UI_UNLOCK();
+        }
         if (action >= 10) return first + action - 10;
         if (action == BTN_SHORT && first + count < n) page++;
         if (action == BTN_REJECT && page > 0) page--;

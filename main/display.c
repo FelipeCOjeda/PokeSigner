@@ -218,12 +218,37 @@ static void put_tile(uint16_t *b, int x, unsigned char c, int sz, uint16_t fg, u
 }
 
 #if CONFIG_PS_BOARD_S3_TOUCH
+#include "esp_timer.h"
+#include "mascot.h"
+
+static uint16_t sprite_color(char c);
+static int64_t s_signy_happy_until;
+static int64_t s_signy_blink_until;
+
+void disp_signy_react(bool happy) {
+    const int64_t now = esp_timer_get_time();
+    if (happy) s_signy_happy_until = now + 550000;
+    else s_signy_blink_until = now + 180000;
+}
+
 static void touch_footer(void) {
     static const char *const labels[3] = {"VOLTAR", "OK", "AVANCAR"};
     const uint16_t bg = sw(PAL[P_INK]), fg = sw(PAL[P_WHITE]);
+    const int64_t now = esp_timer_get_time();
+    const char *const *face = now < s_signy_blink_until || now % 4300000 < 180000 ? SIGNY_BLINK :
+                              now < s_signy_happy_until ? SIGNY_HAPPY : SIGNY_OPEN;
+    const int avatar_x = W / 2 - 46, avatar_y = H - 40;
     for (int y = H - TOUCH_FOOTER_HEIGHT; y < H; y += ROWPX) {
         uint16_t *b = s_band[s_cur];
         for (int i = 0; i < W * ROWPX; i++) b[i] = bg;
+        for (int row = 0; row < ROWPX; row++) {
+            const int jy = y + row - avatar_y;
+            if (jy < 0 || jy >= 32) continue;
+            for (int x = 0; x < 32; x++) {
+                const char pixel = face[jy / 2][x / 2];
+                if (pixel != '.') b[row * W + avatar_x + x] = sw(sprite_color(pixel));
+            }
+        }
         if (y == H - 2 * ROWPX) {
             for (int z = 0; z < 3; z++) {
                 int x = ((2 * z + 1) * W / 3 - (int)strlen(labels[z]) * 12) / 2;

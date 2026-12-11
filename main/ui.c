@@ -68,7 +68,7 @@ static int touch_zone(void) {
     return x * 3 / LCD_W + 1; // back/cancel, confirm/menu, next
 }
 
-static int touch_action(int hold_ms, int timeout_ms, int (*abort_cb)(void), int choice_count, remote_ev_t *remote, bool diagnose, int animate) {
+static int touch_action(int hold_ms, int timeout_ms, int (*abort_cb)(void), int choice_count, remote_ev_t *remote, bool diagnose, int animate, int keyboard_columns) {
     const int64_t t0 = esp_timer_get_time();
     int armed = 0, held_zone = 0;
     int64_t down = 0, blink_at = t0 + 3200000;
@@ -91,7 +91,12 @@ static int touch_action(int hold_ms, int timeout_ms, int (*abort_cb)(void), int 
             }
             if (zone > 0) {
                 if (y >= LCD_H - TOUCH_FOOTER_HEIGHT) zone = x * 3 / LCD_W + 1;
-                else {
+                else if (keyboard_columns) {
+                    const int row = y / TPX - 3;
+                    const int col = ((x / TPX + 1) * keyboard_columns - 1) / GW;
+                    const int index = row >= 0 ? row / 3 * keyboard_columns + col : -1;
+                    zone = index >= 0 && index < choice_count ? index + 4 : -1;
+                } else {
                     const int row = (y / TPX - 4);
                     const int index = row >= 0 ? row / 3 * 2 + (x >= LCD_W / 2) : -1;
                     const int local_col = x / TPX % (GW / 2);
@@ -168,7 +173,7 @@ static int pressed_rej(void) { return lvl(BTN_REJ); }
 // tap, BTN_REJECT for the reject button, BTN_REMOTE for a phone event (ev filled).
 static int wait_input(int hold_ms, int timeout_ms, int (*abort_cb)(void), remote_ev_t *ev) {
 #if CONFIG_PS_BOARD_S3_TOUCH
-    return touch_action(hold_ms, timeout_ms, abort_cb, 0, ev, false, false);
+    return touch_action(hold_ms, timeout_ms, abort_cb, 0, ev, false, false, 0);
 #else
     int64_t t0 = esp_timer_get_time();
     while (pressed_main() || pressed_rej()) vTaskDelay(pdMS_TO_TICKS(10));
@@ -201,7 +206,7 @@ int ui_wait_button(int hold_ms, int timeout_ms, int (*abort_cb)(void)) {
 
 #if CONFIG_PS_BOARD_S3_TOUCH
 int ui_home_action(int (*abort_cb)(void)) {
-    const int pressed = touch_action(0, 1000, abort_cb, 0, NULL, false, false);
+    const int pressed = touch_action(0, 1000, abort_cb, 0, NULL, false, false, 0);
     if (!s_idle_visible) {
         // Back dismisses the pairing screen without exporting anything.
         if (pressed == BTN_REJECT && !s_modal) ui_refresh_idle();
@@ -593,7 +598,7 @@ void ui_seed_words(const char *mnemonic) {
         UI_UNLOCK();
         memset(s_boxes, 0, sizeof(s_boxes));
 #if CONFIG_PS_BOARD_S3_TOUCH
-        while (touch_action(100000, 0, NULL, 0, NULL, false, false) != BTN_SHORT) {}
+        while (touch_action(100000, 0, NULL, 0, NULL, false, false, 0) != BTN_SHORT) {}
 #else
         ui_wait_button(100000, 0, NULL);
 #endif
@@ -678,7 +683,7 @@ static int pick(const char *title, const char *info, const char *const *opts, in
         if (!animate) memset(&G, 0, sizeof(G));
         UI_UNLOCK();
         if (dice) puts("DADOS LCD: quadro concluido");
-        const int action = touch_action(700, 0, NULL, count, NULL, dice != 0, animate);
+        const int action = touch_action(700, 0, NULL, count, NULL, dice != 0, animate, 0);
         if (animate) {
             UI_LOCK();
             memset(&G, 0, sizeof(G));
@@ -717,6 +722,52 @@ static int pick(const char *title, const char *info, const char *const *opts, in
 int ui_pick(const char *title, const char *info, const char *const *opts, int n, int start) {
     return pick(title, info, opts, n, start, 0, false);
 }
+
+#if CONFIG_PS_BOARD_S3_TOUCH
+int ui_pick_keyboard(const char *title, const char *value, bool numeric, uint32_t enabled) {
+    static const char *const alpha[] = {
+        "A","B","C","D","E","F","G","H","I","J","K","L","M","N",
+        "O","P","Q","R","S","T","U","V","W","X","Y","Z","<","OK"
+    };
+    static const char *const digits[] = {"1","2","3","4","5","6","7","8","9","<","0","OK"};
+    const char *const *keys = numeric ? digits : alpha;
+    const int columns = numeric ? 3 : 7;
+    const int count = columns * 4;
+
+    UI_LOCK();
+    s_idle_visible = 0;
+    g_clear();
+    g_put(0, 1, title, (int)strnlen(title, TW), P_INK);
+    g_put(1, 1, value, (int)strnlen(value, TW), P_INK);
+    g_put(2, 1, "<: apagar  OK", 13, P_INK);
+    for (int i = 0; i < count; i++) {
+        const int col = i % columns;
+        const int left = col * GW / columns, right = (col + 1) * GW / columns;
+        const int row = 3 + (i / columns) * 3;
+        const bool active = enabled & (UINT32_C(1) << i);
+        for (int y = row; y < row + 2; y++) {
+            for (int x = left; x < right - 1; x++) {
+                G.ch[y][x] = ' ';
+                G.bg[y][x] = active ? P_WHITE : P_LAV;
+            }
+        }
+        const int n = strlen(keys[i]);
+        const int at = left + (right - left - n) / 2;
+        for (int k = 0; k < n; k++) {
+            G.ch[row + 1][at + k] = keys[i][k];
+            G.fg[row + 1][at + k] = active ? P_INK : P_PURPLE;
+        }
+    }
+    g_show();
+    memset(&G, 0, sizeof(G));
+    UI_UNLOCK();
+
+    for (;;) {
+        const int action = touch_action(0, 0, NULL, count, NULL, false, 0, columns);
+        if (action >= 10 && (enabled & (UINT32_C(1) << (action - 10)))) return action - 10;
+    }
+}
+#endif
 
 int ui_pick_setup(const char *const *opts, int n) {
     return pick("POKESIGNER", "Configure sua carteira", opts, n, 0, 0, true);

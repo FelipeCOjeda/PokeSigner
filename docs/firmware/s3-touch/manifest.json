@@ -16,7 +16,7 @@
           "offset": 32768
         },
         {
-          "path": "pokesigner-s3-base64.bin",
+          "path": "pokesigner-s3-teclado.bin",
           "offset": 65536
         }
       ]

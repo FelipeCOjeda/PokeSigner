@@ -412,6 +412,42 @@ static int verify_words(const char *mn) {
 // Types one BIP39 word with the buttons: only letters that lead to a valid word
 // are offered, and the word list appears as soon as it is short.
 static void enter_word(int pos, int total, char out[12]) {
+#if CONFIG_PS_BOARD_S3_TOUCH
+    char pre[12] = {0}, title[32], info[32];
+    size_t length = 0;
+    snprintf(title, sizeof(title), "PALAVRA %d/%d POR LETRAS", pos, total);
+    for (;;) {
+        uint32_t enabled = length ? UINT32_C(1) << 26 : 0;
+        const char *candidate = NULL;
+        unsigned matches = 0;
+        for (int i = 0; i < 2048; i++) {
+            const char *word = BS_BIP39_WORDS[i];
+            if (strncmp(word, pre, length) != 0) continue;
+            matches++;
+            if (!candidate) candidate = word;
+            if (word[length]) enabled |= UINT32_C(1) << (word[length] - 'a');
+        }
+        const int exact = length ? bs_bip39_word_index(pre, length) : -1;
+        if (exact >= 0) candidate = BS_BIP39_WORDS[exact];
+        else if (matches != 1) candidate = NULL;
+        if (candidate) {
+            enabled |= UINT32_C(1) << 27;
+            snprintf(info, sizeof(info), "%s  OK: %s", pre, candidate);
+        } else snprintf(info, sizeof(info), "%s_", pre);
+        const int key = ui_pick_keyboard(title, info, false, enabled);
+        if (key == 27 && candidate) {
+            strcpy(out, candidate);
+            bs_wipe(pre, sizeof(pre));
+            bs_wipe(info, sizeof(info));
+            return;
+        }
+        if (key == 26 && length) pre[--length] = 0;
+        else if (key >= 0 && key < 26 && length < sizeof(pre) - 1) {
+            pre[length++] = (char)('a' + key);
+            pre[length] = 0;
+        }
+    }
+#else
     static char L[26][2];
     char pre[12] = {0}, title[24], info[24];
     int pl = 0;
@@ -448,12 +484,37 @@ static void enter_word(int pos, int total, char out[12]) {
         (void)nl;
         pre[pl++] = o[r][0]; pre[pl] = 0;
     }
+#endif
 }
 
 // Types a word by its number in the official BIP39 list (1..2048 = line number
 // of english.txt): 4 digits, only digits that can still give 1..2048 are offered,
 // then the word is shown for confirmation.
 static void enter_word_num(int pos, int total, char out[12]) {
+#if CONFIG_PS_BOARD_S3_TOUCH
+    char title[32], info[32];
+    int value = 0, digits = 0;
+    snprintf(title, sizeof(title), "PALAVRA %d/%d POR NUMERO", pos, total);
+    for (;;) {
+        uint32_t enabled = digits < 4 ? 0x5ffu : 0;
+        if (digits) enabled |= UINT32_C(1) << 9;
+        if (digits && value >= 1 && value <= 2048) {
+            enabled |= UINT32_C(1) << 11;
+            snprintf(info, sizeof(info), "%0*d = %s", digits, value, BS_BIP39_WORDS[value - 1]);
+        } else snprintf(info, sizeof(info), "1-2048: %0*d_", digits, value);
+        const int key = ui_pick_keyboard(title, info, true, enabled);
+        if (key == 11 && value >= 1 && value <= 2048) {
+            strcpy(out, BS_BIP39_WORDS[value - 1]);
+            bs_wipe(info, sizeof(info));
+            return;
+        }
+        if (key == 9 && digits) { value /= 10; digits--; }
+        else if (digits < 4 && key >= 0 && (key < 9 || key == 10)) {
+            value = value * 10 + (key == 10 ? 0 : key + 1);
+            digits++;
+        }
+    }
+#else
     static const char *const D[10] = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9"};
     char title[24], info[24];
     snprintf(title, sizeof(title), "PALAVRA %d/%d", pos, total);
@@ -479,6 +540,7 @@ static void enter_word_num(int pos, int total, char out[12]) {
         static const char *const OK[2] = {"OK", "REFAZER"};
         if (ui_pick(title, info, OK, 2, 0) == 0) { strcpy(out, BS_BIP39_WORDS[v - 1]); return; }
     }
+#endif
 }
 
 static int join_words(char w[24][12], int n, char *mn, size_t cap) {

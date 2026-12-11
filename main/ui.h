@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include <stdbool.h>
 #include "bs_signer.h"
 
 enum { BTN_TIMEOUT = -1, BTN_SHORT = 0, BTN_LONG = 1, BTN_REMOTE = 2, BTN_REJECT = 3 };
@@ -41,6 +42,7 @@ void ui_qr_ur(const char *type, const uint8_t *cbor, size_t len, const char *l1,
 int  ui_is_modal(void);
 void ui_set_modal(int m);   // keeps BLE status updates off the screen (menus)
 int  ui_pick(const char *title, const char *info, const char *const *opts, int n, int start);
+int ui_pick_keyboard(const char *title, const char *value, bool numeric, uint32_t enabled);
 int ui_pick_setup(const char *const *opts, int n);
 int ui_pick_dice(const char *title, const char *info, const char *const *opts, int n);
 void ui_celebrate(const char *l1, const char *l2);   // mascot animation after signing   // pages through the words with BOOT

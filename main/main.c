@@ -411,7 +411,7 @@ static int verify_words(const char *mn) {
 
 // Types one BIP39 word with the buttons: only letters that lead to a valid word
 // are offered, and the word list appears as soon as it is short.
-static void enter_word(int pos, int total, char out[12]) {
+static int enter_word(int pos, int total, char out[12]) {
 #if CONFIG_PS_BOARD_S3_TOUCH
     char pre[12] = {0}, title[32], info[32];
     size_t length = 0;
@@ -435,11 +435,16 @@ static void enter_word(int pos, int total, char out[12]) {
             snprintf(info, sizeof(info), "%s  OK: %s", pre, candidate);
         } else snprintf(info, sizeof(info), "%s_", pre);
         const int key = ui_pick_keyboard(title, info, false, enabled);
+        if (key < 0) {
+            bs_wipe(pre, sizeof(pre));
+            bs_wipe(info, sizeof(info));
+            return -1;
+        }
         if (key == 27 && candidate) {
             strcpy(out, candidate);
             bs_wipe(pre, sizeof(pre));
             bs_wipe(info, sizeof(info));
-            return;
+            return 0;
         }
         if (key == 26 && length) pre[--length] = 0;
         else if (key >= 0 && key < 26 && length < sizeof(pre) - 1) {
@@ -470,7 +475,7 @@ static void enter_word(int pos, int total, char out[12]) {
             int r = ui_pick(title, info, o, k, 0);
             if (r == k - 1) { pre[--pl] = 0; continue; }
             strcpy(out, o[r]);
-            return;
+            return 0;
         }
         int exact = pl ? bs_bip39_word_index(pre, pl) : -1;
         if (exact >= 0) o[k++] = BS_BIP39_WORDS[exact];
@@ -479,7 +484,7 @@ static void enter_word(int pos, int total, char out[12]) {
             if (letters & (1u << c)) { L[c][0] = (char)('a' + c); L[c][1] = 0; o[k++] = L[c]; }
         if (pl > 0) o[k++] = "<APAGAR";
         int r = ui_pick(title, info, o, k, 0);
-        if (exact >= 0 && r == 0) { strcpy(out, BS_BIP39_WORDS[exact]); return; }
+        if (exact >= 0 && r == 0) { strcpy(out, BS_BIP39_WORDS[exact]); return 0; }
         if (pl > 0 && r == k - 1) { pre[--pl] = 0; continue; }
         (void)nl;
         pre[pl++] = o[r][0]; pre[pl] = 0;
@@ -490,7 +495,7 @@ static void enter_word(int pos, int total, char out[12]) {
 // Types a word by its number in the official BIP39 list (1..2048 = line number
 // of english.txt): 4 digits, only digits that can still give 1..2048 are offered,
 // then the word is shown for confirmation.
-static void enter_word_num(int pos, int total, char out[12]) {
+static int enter_word_num(int pos, int total, char out[12]) {
 #if CONFIG_PS_BOARD_S3_TOUCH
     char title[32], info[32];
     int value = 0, digits = 0;
@@ -503,10 +508,11 @@ static void enter_word_num(int pos, int total, char out[12]) {
             snprintf(info, sizeof(info), "%0*d = %s", digits, value, BS_BIP39_WORDS[value - 1]);
         } else snprintf(info, sizeof(info), "1-2048: %0*d_", digits, value);
         const int key = ui_pick_keyboard(title, info, true, enabled);
+        if (key < 0) { bs_wipe(info, sizeof(info)); return -1; }
         if (key == 11 && value >= 1 && value <= 2048) {
             strcpy(out, BS_BIP39_WORDS[value - 1]);
             bs_wipe(info, sizeof(info));
-            return;
+            return 0;
         }
         if (key == 9 && digits) { value /= 10; digits--; }
         else if (digits < 4 && key >= 0 && (key < 9 || key == 10)) {
@@ -538,7 +544,7 @@ static void enter_word_num(int pos, int total, char out[12]) {
         }
         snprintf(info, sizeof(info), "%04d = %s", v, BS_BIP39_WORDS[v - 1]);
         static const char *const OK[2] = {"OK", "REFAZER"};
-        if (ui_pick(title, info, OK, 2, 0) == 0) { strcpy(out, BS_BIP39_WORDS[v - 1]); return; }
+        if (ui_pick(title, info, OK, 2, 0) == 0) { strcpy(out, BS_BIP39_WORDS[v - 1]); return 0; }
     }
 #endif
 }
@@ -563,7 +569,11 @@ static int import_device(seed_store_t *s) {
     int by_num = ui_pick("DIGITAR POR", "Numero 1-2048 da lista ou letras", HOW, 2, 0) == 0;
     char w[24][12], mn[400];
     memset(w, 0, sizeof(w));
-    for (int i = 0; i < nw; i++) (by_num ? enter_word_num : enter_word)(i + 1, nw, w[i]);
+    for (int i = 0; i < nw;) {
+        if ((by_num ? enter_word_num : enter_word)(i + 1, nw, w[i]) == 0) i++;
+        else if (i > 0) i--;
+        else { bs_wipe(w, sizeof(w)); return -1; }
+    }
     for (;;) {
         join_words(w, nw, mn, sizeof(mn));
         int r = bs_bip39_to_entropy(mn, s->ent, &s->ent_len);
@@ -586,7 +596,30 @@ static int import_device(seed_store_t *s) {
     }
 }
 
-static void pass_type(char *out, size_t cap) {
+static int pass_type(char *out, size_t cap) {
+#if CONFIG_PS_BOARD_S3_TOUCH
+    static const char *const sets[] = {"abcdefghijklmnopqrstuvwxyz", "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+                                       "0123456789.-_:!@#$%&*?/+=,;()"};
+    size_t n = 0;
+    unsigned mode = 0;
+    out[0] = 0;
+    for (;;) {
+        char info[GW];
+        const size_t tail = TW - 4;
+        snprintf(info, sizeof(info), "%s%s_", n > tail ? ".." : "", n > tail ? out + n - tail : out);
+        const int key = ui_pick_pass_key(info, sets[mode], n + 1 < cap, n != 0);
+        bs_wipe(info, sizeof(info));
+        if (key < 0) { bs_wipe(out, cap); return -1; }
+        if (key == 34 && n) return 0;
+        if (key == 30) mode = mode == 0 ? 1 : 0;
+        else if (key == 31) mode = mode == 2 ? 0 : 2;
+        else if (key == 33 && n) out[--n] = 0;
+        else if (n + 1 < cap && (key == 32 || (key >= 0 && (size_t)key < strlen(sets[mode])))) {
+            out[n++] = key == 32 ? ' ' : sets[mode][key];
+            out[n] = 0;
+        }
+    }
+#else
     static const char *const SETS[4] = {"abcdefghijklmnopqrstuvwxyz", "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
                                         "0123456789", ".-_:!@#$%&*?/+=,;()"};
     static const char *const GRP[7] = {"abc", "ABC", "123", "simbolos", "espaco", "<APAGAR", "FIM"};
@@ -613,16 +646,11 @@ static void pass_type(char *out, size_t cap) {
                 break;
             }
         }
-#if CONFIG_PS_BOARD_S3_TOUCH
-        if (n) return;
-        ui_msg("PASSPHRASE VAZIA", "Digite pelo menos um caractere.", NULL, C_RED);
-        vTaskDelay(pdMS_TO_TICKS(1200));
-#else
         static const char *const OK[2] = {"CONFIRMO", "REFAZER"};
-        if (ui_pick("CONFIRA", n ? out : "(vazia)", OK, 2, 0) == 0) return;
-#endif
+        if (ui_pick("CONFIRA", n ? out : "(vazia)", OK, 2, 0) == 0) return 0;
         bs_wipe(out, cap);
     }
+#endif
 }
 
 #if CONFIG_PS_BOARD_S3_TOUCH
@@ -636,27 +664,42 @@ static unsigned pokemon_draw(void) {
 }
 
 static int pokemon_backup(void) {
-    static const char *const DIGITS[] = {"0","1","2","3","4","5","6","7","8","9"};
-    int id = 0;
-    for (int i = 0; i < 3; i++) {
-        char prompt[32];
-        snprintf(prompt, sizeof(prompt), "Digite o digito %d/3", i + 1);
-        id = id * 10 + ui_pick("DEX ANOTADO", prompt, DIGITS, 10, 0);
+    int value = 0, n = 0;
+    for (;;) {
+        char info[24];
+        if (n) snprintf(info, sizeof(info), "%0*d", n, value);
+        else snprintf(info, sizeof(info), "Digite 3 digitos");
+        uint32_t enabled = n < 3 ? 0x5ffu : 0;
+        if (n) enabled |= UINT32_C(1) << 9;
+        if (n == 3) enabled |= UINT32_C(1) << 11;
+        const int key = ui_pick_keyboard("DEX ANOTADO", info, true, enabled);
+        bs_wipe(info, sizeof(info));
+        if (key < 0) return -1;
+        if (key == 11 && n == 3) return value;
+        if (key == 9 && n) { n--; value /= 10; }
+        else if (n < 3 && key >= 0 && (key < 9 || key == 10)) {
+            value = value * 10 + (key == 10 ? 0 : key + 1);
+            n++;
+        }
     }
-    return id;
 }
 
-static void pass_device(char *out, size_t cap, bool restore) {
+static int pass_device(char *out, size_t cap, bool restore) {
     static const char *const modes[] = {"NENHUMA", "POKEMON", "PERSONALIZADA"};
     const int mode = ui_pick("PASSPHRASE BIP39", "Escolha uma opcao", modes, 3, 0);
-    if (mode == 0) { out[0] = 0; return; }
+    if (mode == 0) { out[0] = 0; return 0; }
     if (mode == 1) {
         if (restore) {
             for (;;) {
                 const int id = pokemon_backup();
-                if (id >= 1 && id <= 151 && pokemon_backup() == id) {
-                    snprintf(out, cap, "pokemon:%d:%s", id, PS_POKEMON[id - 1]);
-                    return;
+                if (id < 0) return -1;
+                if (id >= 1 && id <= 151) {
+                    const int check = pokemon_backup();
+                    if (check < 0) return -1;
+                    if (check == id) {
+                        snprintf(out, cap, "pokemon:%d:%s", id, PS_POKEMON[id - 1]);
+                        return 0;
+                    }
                 }
                 ui_msg("DEX NAO CONFERE", "Use o numero do backup.", NULL, C_RED);
                 vTaskDelay(pdMS_TO_TICKS(1200));
@@ -669,20 +712,25 @@ static void pass_device(char *out, size_t cap, bool restore) {
             snprintf(dex, sizeof(dex), "Anote o numero Dex %03u", id);
             ui_msg("BACKUP POKEMON", dex, "Use AVANCAR apos anotar.", C_WHITE);
             while (ui_wait_button(100000, 0, NULL) != BTN_SHORT) {}
-            if (pokemon_backup() == (int)id) return;
+            const int check = pokemon_backup();
+            if (check < 0) { bs_wipe(out, cap); return -1; }
+            if (check == (int)id) return 0;
             ui_msg("DEX INCORRETO", "Confira o backup.", NULL, C_RED);
             vTaskDelay(pdMS_TO_TICKS(1200));
         } while (1);
     }
     char check[257] = {0};
-    pass_type(out, cap);
+    if (pass_type(out, cap) != 0) return -1;
     for (;;) {
         ui_msg("CONFIRME O BACKUP", "Digite a mesma passphrase.", NULL, C_WHITE);
         while (ui_wait_button(100000, 0, NULL) != BTN_SHORT) {}
-        pass_type(check, sizeof(check));
+        if (pass_type(check, sizeof(check)) != 0) {
+            bs_wipe(out, cap);
+            return -1;
+        }
         int match = strcmp(check, out) == 0;
         bs_wipe(check, sizeof(check));
-        if (match) return;
+        if (match) return 0;
         ui_msg("NAO CONFERE", "Confira o que anotou.", NULL, C_RED);
         vTaskDelay(pdMS_TO_TICKS(1200));
     }
@@ -784,7 +832,7 @@ static void setup_seed_device(seed_store_t *s) {
             do { ui_seed_words(mn); } while (!verify_words(mn));
             bs_wipe(mn, sizeof(mn));
         }
-        pass_device(s->pass, sizeof(s->pass), restore);
+        if (pass_device(s->pass, sizeof(s->pass), restore) != 0) { bs_wipe(s, sizeof(*s)); continue; }
 #else
         static const char *const M[4] = {"GERAR", "DADOS", "IMPORTAR", "VIA PC"};
         int m = ui_pick("NOVA CARTEIRA", "Aperte: troca. Segure: escolhe.", M, 4, 0);

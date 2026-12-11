@@ -42,6 +42,7 @@ void ui_qr_ur(const char *type, const uint8_t *cbor, size_t len, const char *l1,
 int  ui_is_modal(void);
 void ui_set_modal(int m);   // keeps BLE status updates off the screen (menus)
 int  ui_pick(const char *title, const char *info, const char *const *opts, int n, int start);
+int ui_pick_pass_key(const char *value, const char *characters, bool can_append, bool has_text);
 int ui_pick_keyboard(const char *title, const char *value, bool numeric, uint32_t enabled);
 int ui_pick_setup(const char *const *opts, int n);
 int ui_pick_dice(const char *title, const char *info, const char *const *opts, int n);

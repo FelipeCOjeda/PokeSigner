@@ -139,6 +139,7 @@ static int touch_action(int hold_ms, int timeout_ms, int (*abort_cb)(void), int 
             armed = 1;
             held_zone = 0;
         } else if (armed && !held_zone) {
+            if (keyboard_columns && zone == 1) return BTN_REJECT;
 #if CONFIG_PS_S3_JC3248W535C
             // Register menu choices on contact. Each new picker waits for a
             // clean release before accepting another option, including after redraw.
@@ -724,27 +725,20 @@ int ui_pick(const char *title, const char *info, const char *const *opts, int n,
 }
 
 #if CONFIG_PS_BOARD_S3_TOUCH
-int ui_pick_keyboard(const char *title, const char *value, bool numeric, uint32_t enabled) {
-    static const char *const alpha[] = {
-        "A","B","C","D","E","F","G","H","I","J","K","L","M","N",
-        "O","P","Q","R","S","T","U","V","W","X","Y","Z","<","OK"
-    };
-    static const char *const digits[] = {"1","2","3","4","5","6","7","8","9","<","0","OK"};
-    const char *const *keys = numeric ? digits : alpha;
-    const int columns = numeric ? 3 : 7;
-    const int count = columns * 4;
-
+static int compact_keyboard(const char *title, const char *value, const char *hint,
+                            const char *const *keys, int count, int columns, uint64_t enabled) {
     UI_LOCK();
     s_idle_visible = 0;
     g_clear();
     g_put(0, 1, title, (int)strnlen(title, TW), P_INK);
     g_put(1, 1, value, (int)strnlen(value, TW), P_INK);
-    g_put(2, 1, "<: apagar  OK", 13, P_INK);
+    g_put(2, 1, hint, (int)strnlen(hint, TW), P_INK);
     for (int i = 0; i < count; i++) {
         const int col = i % columns;
         const int left = col * GW / columns, right = (col + 1) * GW / columns;
         const int row = 3 + (i / columns) * 3;
-        const bool active = enabled & (UINT32_C(1) << i);
+        if (!keys[i]) continue;
+        const bool active = enabled & (UINT64_C(1) << i);
         for (int y = row; y < row + 2; y++) {
             for (int x = left; x < right - 1; x++) {
                 G.ch[y][x] = ' ';
@@ -764,9 +758,43 @@ int ui_pick_keyboard(const char *title, const char *value, bool numeric, uint32_
 
     for (;;) {
         const int action = touch_action(0, 0, NULL, count, NULL, false, 0, columns);
-        if (action >= 10 && (enabled & (UINT32_C(1) << (action - 10)))) return action - 10;
+        if (action == BTN_REJECT) return -1;
+        if (action >= 10 && (enabled & (UINT64_C(1) << (action - 10)))) return action - 10;
     }
 }
+
+int ui_pick_keyboard(const char *title, const char *value, bool numeric, uint32_t enabled) {
+    static const char *const alpha[] = {
+        "A","B","C","D","E","F","G","H","I","J","K","L","M","N",
+        "O","P","Q","R","S","T","U","V","W","X","Y","Z","<","OK"
+    };
+    static const char *const digits[] = {"1","2","3","4","5","6","7","8","9","<","0","OK"};
+    return compact_keyboard(title, value, "<: apagar  OK", numeric ? digits : alpha,
+                            numeric ? 12 : 28, numeric ? 3 : 7, enabled);
+}
+
+int ui_pick_pass_key(const char *value, const char *characters, bool can_append, bool has_text) {
+    enum { CHAR_SLOTS = 30, KEY_COUNT = 35 };
+    const char *keys[KEY_COUNT] = {0};
+    char labels[CHAR_SLOTS][2];
+    uint64_t enabled = (UINT64_C(1) << 30) | (UINT64_C(1) << 31);
+    for (int i = 0; characters[i] && i < CHAR_SLOTS; i++) {
+        labels[i][0] = characters[i];
+        labels[i][1] = 0;
+        keys[i] = labels[i];
+        if (can_append) enabled |= UINT64_C(1) << i;
+    }
+    keys[30] = "Aa";
+    keys[31] = "12";
+    keys[32] = "SP";
+    keys[33] = "<";
+    keys[34] = "OK";
+    if (can_append) enabled |= UINT64_C(1) << 32;
+    if (has_text) enabled |= (UINT64_C(1) << 33) | (UINT64_C(1) << 34);
+    return compact_keyboard("PASSPHRASE - TECLADO", value, "Aa: letras  12: simbolos",
+                            keys, KEY_COUNT, 9, enabled);
+}
+
 #endif
 
 int ui_pick_setup(const char *const *opts, int n) {

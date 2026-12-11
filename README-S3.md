@@ -54,7 +54,7 @@ Signy aparece no rodapé das telas touch, inclusive durante o backup, a revisão
 
 ## Resgatar uma carteira
 
-Na configuração inicial, toque em **Resgatar carteira**. O firmware aceita backups BIP39 de 12, 15, 18, 21 ou 24 palavras. Você pode digitar por letras ou pela posição de cada palavra na lista oficial. Os dois teclados exibem todas as teclas na mesma tela. Toque em < para apagar e em OK para confirmar a palavra mostrada. Use a passphrase original, ou o número Dex original se a carteira usava a passphrase Pokémon. O resgate valida o checksum antes de gravar. Em uma placa já configurada, o firmware abre a carteira armazenada ao iniciar.
+Na configuração inicial, toque em **Resgatar carteira**. O firmware aceita backups BIP39 de 12, 15, 18, 21 ou 24 palavras. Você pode digitar por letras ou pela posição de cada palavra na lista oficial. Cada teclado exibe todas as letras ou os dígitos na mesma tela, inclusive ao digitar a passphrase e o número Dex. Nas palavras do backup, **Voltar** retorna à palavra anterior ou sai do resgate se você estiver na primeira. Toque em < para apagar e em OK para confirmar a palavra mostrada. Use a passphrase original, ou o número Dex original se a carteira usava a passphrase Pokémon. O resgate valida o checksum antes de gravar. Em uma placa já configurada, o firmware abre a carteira armazenada ao iniciar.
 
 ## Criar a carteira
 

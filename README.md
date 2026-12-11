@@ -2,6 +2,10 @@
 
 **ESP32-S3 touch de 3,5″.** Consulte o [guia do perfil de referência](README-S3.md) para pinagem, build e uso do instalador.
 
+### Versão do firmware
+
+A cada atualização publicada do firmware, aumente `PROJECT_VER` em `CMakeLists.txt` antes de compilar. Use a mesma versão nos manifestos dos perfis recompilados em `docs/firmware` e `installer/firmware`. Use o número da versão no nome do novo binário, atualize os dois arquivos `sw.js` e confira a versão exibida na tela inicial, no log de boot e ao selecionar a placa no instalador.
+
 Firmware ESP-IDF que transforma um ESP32-C6 em assinador Bitcoin single-sig.
 O celular ([app Signy](https://github.com/FelipeCOjeda/signy) ou outra carteira que implemente o [protocolo aberto](SIGNY-PROTOCOL.md)) envia o PSBT por BLE; o dispositivo mostra os detalhes
 **na tela** (Waveshare ESP32-C6-LCD-1.47) e só assina após você revisar todas as

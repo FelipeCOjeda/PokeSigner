@@ -111,5 +111,3 @@
 #define QR_MAXVER 9
 #define QR_TSZ 12
 #endif
-
-#define FW_VERSION "0.9.0"

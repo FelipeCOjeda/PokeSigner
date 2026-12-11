@@ -1,6 +1,6 @@
 // Offline cache for the installer: after the first visit everything (page, flashing
 // library, font, firmware) is served from the browser cache when there is no internet.
-const CACHE = "pokesigner-0.9.0-s3-ble.2";
+const CACHE = "pokesigner-0.9.1";
 const FILES = [
  "./",
  "index.html",
@@ -43,11 +43,11 @@ const FILES = [
  "firmware/s3-touch/manifest.json",
  "firmware/s3-touch/bootloader.bin",
  "firmware/s3-touch/partition-table.bin",
- "firmware/s3-touch/pokesigner-s3-pareamento-placa.bin",
+ "firmware/s3-touch/pokesigner-0.9.1.bin",
  "firmware/jc3248w535c/manifest.json",
  "firmware/jc3248w535c/bootloader.bin",
  "firmware/jc3248w535c/partition-table.bin",
- "firmware/jc3248w535c/pokesigner-s3-pareamento-placa.bin"
+ "firmware/jc3248w535c/pokesigner-0.9.1.bin"
 ];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));

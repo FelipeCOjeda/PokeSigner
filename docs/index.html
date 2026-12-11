@@ -75,7 +75,7 @@
     <span class="led"></span><span class="lbl px">POWER</span>
     <div class="screen">
       <h1 class="px">POKESIGNER</h1>
-      <p class="sub">Assinador Bitcoin via Bluetooth para placas ESP32 com tela. Firmware 0.9.0.</p>
+      <p class="sub">Assinador Bitcoin via Bluetooth para placas ESP32 com tela.</p>
       <div class="demo"><img src="assets/signy-c6.gif" alt="Signy, o mascote do PokeSigner, comemorando uma assinatura" width="320"><img src="assets/signy-c3.gif" alt="PokeSigner na tela da ESP32-C3" width="192"></div>
     </div>
     <div class="brand px">SIGNER <b>COLOR</b></div>
@@ -296,6 +296,7 @@
     tdisplay: "T-Display: um botão (GPIO35) avança; o outro (GPIO0) avança e, segurado 2 s na última tela, aprova. O código no celular também aprova.",
     c3: "ESP32-C3: dois botões (BOOT/GPIO9 e GPIO8) avançam e, segurados 2 s na última tela, aprovam; o terceiro (GPIO10) rejeita. O código no celular também aprova."
   };
+  let boardSelection = 0;
   function setBoard(b) {
     const reference = b === "s3-touch";
     const touch = reference || b === "jc3248w535c";
@@ -304,8 +305,18 @@
     $("s3Guide").hidden = !touch;
     $("s3PinoutChecked").checked = false;
     $("installBtn").hidden = reference;
-    $("installBtn").setAttribute("manifest", "firmware/" + b + "/manifest.json");
+    const manifest = "firmware/" + b + "/manifest.json";
+    $("installBtn").setAttribute("manifest", manifest);
     $("boardHint").textContent = HINTS[b];
+    const selection = ++boardSelection;
+    fetch(manifest, { cache: "no-cache" })
+      .then(response => response.ok ? response.json() : null)
+      .then(release => {
+        if (release?.version && selection === boardSelection) {
+          $("boardHint").textContent = "Firmware " + release.version + " · " + HINTS[b];
+        }
+      })
+      .catch(() => {});
     try { localStorage.setItem("ps_board", b); } catch (_) {}
   }
   $("s3PinoutChecked").addEventListener("change", (event) => {

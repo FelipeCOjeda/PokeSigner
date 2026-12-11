@@ -576,14 +576,18 @@ void ui_seed_words(const char *mnemonic) {
         if (k) n++;
     }
 #if CONFIG_PS_BOARD_S3_TOUCH
-    int per = 4;
+    const int per = 12;
+    _Static_assert(GH >= 16, "Seed page needs 12 word rows, title, footer and borders");
+    const int prev_modal = s_modal;
+    s_modal = 1;
 #else
     int per = GH - 4;
-#endif              // borders + title + footer
     if (per > 12) per = 12;
+#endif
     int pages = (n + per - 1) / per;
-    for (int pg = 0; pg < pages; pg++) {
+    for (int pg = 0; pg < pages;) {
         char t[24];
+        UI_LOCK();
         lay_begin();
         box_t *b = lay_box(); b->fill = 1;
         snprintf(t, sizeof(t), "SEED %d/%d", pg + 1, pages);
@@ -595,18 +599,25 @@ void ui_seed_words(const char *mnemonic) {
             L_text(b, P_INK, t);
         }
         strcpy(b->foot_r, T_DOWN);
-        UI_LOCK();
         lay_render();
-        UI_UNLOCK();
         memset(s_boxes, 0, sizeof(s_boxes));
+        memset(&G, 0, sizeof(G));
+        UI_UNLOCK();
 #if CONFIG_PS_BOARD_S3_TOUCH
-        while (touch_action(100000, 0, NULL, 0, NULL, false, false, 0) != BTN_SHORT) {}
+        for (;;) {
+            const int action = touch_action(100000, 0, NULL, 0, NULL, false, false, 0);
+            if (action == BTN_SHORT) { pg++; break; }
+            if (action == BTN_REJECT && pg > 0) { pg--; break; }
+        }
 #else
         ui_wait_button(100000, 0, NULL);
+        pg++;
 #endif
     }
     memset(words, 0, sizeof(words));
-    memset(&G, 0, sizeof(G));
+#if CONFIG_PS_BOARD_S3_TOUCH
+    s_modal = prev_modal;
+#endif
 }
 
 /* ------------------------------------------------------------ on-device picker */

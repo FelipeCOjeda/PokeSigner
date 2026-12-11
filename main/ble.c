@@ -210,16 +210,6 @@ void ble_forget_bonds(void) {
     if (ble_connected()) ble_gap_terminate(s_conn, BLE_ERR_REM_USER_CONN_TERM);
 }
 
-#if CONFIG_PS_BOARD_S3_TOUCH
-static bool has_saved_bond(uint16_t conn) {
-    struct ble_gap_conn_desc desc;
-    if (ble_gap_conn_find(conn, &desc) != 0) return false;
-    const struct ble_store_key_sec key = {.peer_addr = desc.peer_id_addr};
-    struct ble_store_value_sec value;
-    return ble_store_read_our_sec(&key, &value) == 0 && value.ltk_present;
-}
-#endif
-
 static int gap_event(struct ble_gap_event *ev, void *arg) {
     switch (ev->type) {
     case BLE_GAP_EVENT_CONNECT:
@@ -227,14 +217,9 @@ static int gap_event(struct ble_gap_event *ev, void *arg) {
             s_conn = ev->connect.conn_handle; s_mtu = 23; rx_reset();
             printf("[BLE] conectado\n");
             show_link(UI_CONNECTED);
-#if CONFIG_PS_BOARD_S3_TOUCH
-            // Signy starts the first bond after GATT discovery. Restore existing bonds on connect.
-            if (has_saved_bond(s_conn))
-#endif
-            {
-                int rc = ble_gap_security_initiate(s_conn);
-                if (rc && rc != BLE_HS_EALREADY) printf("[BLE] inicio da seguranca: 0x%X\n", rc);
-            }
+            // Request security even on a first connection. Signy can wait for this bond.
+            int rc = ble_gap_security_initiate(s_conn);
+            if (rc && rc != BLE_HS_EALREADY) printf("[BLE] inicio da seguranca: 0x%X\n", rc);
         } else {
             advertise();
         }
@@ -272,6 +257,7 @@ static int gap_event(struct ble_gap_event *ev, void *arg) {
                 break;
             }
 #if CONFIG_PS_BOARD_S3_TOUCH
+            printf("[BLE] codigo de pareamento solicitado na tela\n");
             const ble_ui_event_t event = {.show_passkey = true, .passkey = io.passkey};
             xQueueOverwrite(s_ui_queue, &event);
 #else

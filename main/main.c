@@ -894,7 +894,8 @@ static void handle_sign(const uint8_t *psbt, size_t len) {
             return;
         }
     }
-    puts("Revise no touch. Na ultima pagina, segure OK por 2 segundos.");
+    puts(s_src == SRC_BLE ? "Revise no touch. Na ultima pagina, digite o codigo no Signy."
+                         : "Revise no touch. Na ultima pagina, segure OK por 2 segundos.");
 #endif
     bs_psbt_summary(&s_psbt, s_text, sizeof(s_text));
     printf("\n%s\n", s_text);
@@ -905,7 +906,7 @@ static void handle_sign(const uint8_t *psbt, size_t len) {
         printf("SEGURE o botao BOOT por 2s para APROVAR. Toque rapido = REJEITAR. (expira em 2 min)\n");
 #endif
     phone_status("aguardando confirmacao no dispositivo");
-    int ok = ui_review(&s_psbt, CONFIRM_TIMEOUT_MS, disconnected);
+    int ok = ui_review(&s_psbt, CONFIRM_TIMEOUT_MS, disconnected, s_src == SRC_BLE);
     if (ok != 1) {
         printf(ok == 0 ? "[PSBT] REJEITADO\n" : "[PSBT] cancelado (timeout ou desconexao)\n");
         reply_err(ok == 0 ? "rejeitado no dispositivo" : "tempo esgotado");

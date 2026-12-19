@@ -47,10 +47,14 @@ static void status(const char *m) { if (s_status_cb) s_status_cb(m); }
 
 void ui_remote_event(uint8_t cmd, const uint8_t *payload, size_t len) {
 #if CONFIG_PS_BOARD_S3_TOUCH
-    if (cmd != CMD_CANCEL) { status("use a tela do dispositivo"); return; }
+    if (cmd != CMD_CANCEL && cmd != CMD_CONFIRM) { status("use a tela do dispositivo"); return; }
 #endif
     if (!s_remote) return;
     if (!s_reviewing) { status("nada para confirmar agora"); return; }
+    if (cmd == CMD_CONFIRM && (len != 6 || memchr(payload, 0, len))) {
+        status("digite o codigo de 6 digitos");
+        return;
+    }
     remote_ev_t ev = {.cmd = cmd};
     size_t n = len < sizeof(ev.code) - 1 ? len : sizeof(ev.code) - 1;
     memcpy(ev.code, payload, n);
@@ -836,7 +840,7 @@ static void footer(box_t *b, int idx, int total) {
 }
 
 // Pages: 0 encounter/summary, 1..K destinations, [change], confirm (with the code).
-static void build_page(const bs_psbt_t *p, int idx, int total, const char *code) {
+static void build_page(const bs_psbt_t *p, int idx, int total, const char *code, bool remote_code) {
     size_t K = count_dest(p);
     int has_change = p->change_total > 0;
     char t[72];
@@ -892,9 +896,15 @@ static void build_page(const bs_psbt_t *p, int idx, int total, const char *code)
         }
         box_t *c = lay_box(); c->fill = 1;
 #if CONFIG_PS_BOARD_S3_TOUCH
-        L_text(c, P_GREEN, "Segure OK por 2 s");
+        if (remote_code) {
+            L_text(c, P_GREEN, "Digite o codigo no Signy");
+            L_big(c, P_INK, code);
+        } else {
+            L_text(c, P_GREEN, "Segure OK por 2 s");
+        }
         L_text(c, P_RED, "VOLTAR cancela");
 #else
+        (void)remote_code;
         L_big(c, P_INK, code);
         L_pair(c, P_GREEN, TW >= 18 ? "OK:BOOT2s/codigo" : "OK:BOOT/cod", P_RED, "X");
 #endif
@@ -904,7 +914,7 @@ static void build_page(const bs_psbt_t *p, int idx, int total, const char *code)
     UI_UNLOCK();
 }
 
-int ui_review(const bs_psbt_t *p, int timeout_ms, int (*abort_cb)(void)) {
+int ui_review(const bs_psbt_t *p, int timeout_ms, int (*abort_cb)(void), bool remote_code) {
     remote_ev_t ev;
     if (s_remote) xQueueReset(s_remote);
     s_reviewing = 1;
@@ -932,11 +942,11 @@ int ui_review(const bs_psbt_t *p, int timeout_ms, int (*abort_cb)(void)) {
     int idx = 0, result = -1, wrong = 0;
     char msg[64];
     for (;;) {
-        build_page(p, idx, total, code);
+        build_page(p, idx, total, code, remote_code);
         snprintf(msg, sizeof(msg), "pagina %d/%d%s", idx + 1, total,
                  idx == total - 1 ?
 #if CONFIG_PS_BOARD_S3_TOUCH
-                 ": confirme na tela" :
+                 (remote_code ? ": digite o codigo da tela para aprovar" : ": confirme na tela") :
 #else
                  ": digite o codigo da tela para aprovar" :
 #endif
@@ -952,6 +962,9 @@ int ui_review(const bs_psbt_t *p, int timeout_ms, int (*abort_cb)(void)) {
             if (ev.cmd == CMD_NEXT) { if (idx < total - 1) idx++; continue; }
             if (ev.cmd == CMD_PREV) { if (idx > 0) idx--; continue; }
             if (ev.cmd == CMD_CONFIRM) {
+#if CONFIG_PS_BOARD_S3_TOUCH
+                if (!remote_code) { status("confirme na tela do dispositivo"); continue; }
+#endif
                 if (idx != total - 1) { status("revise todas as paginas antes de aprovar"); continue; }
                 if (strcmp(ev.code, code) == 0) { result = 1; break; }
                 if (++wrong >= 3) { status("3 codigos errados: transacao rejeitada"); result = 0; break; }
@@ -970,6 +983,7 @@ int ui_review(const bs_psbt_t *p, int timeout_ms, int (*abort_cb)(void)) {
             continue;
         }
 #if CONFIG_PS_BOARD_S3_TOUCH
+        if (remote_code) continue;
         if (r == BTN_SHORT) continue;
 #endif
         result = (r == BTN_LONG) ? 1 : 0;

@@ -49,4 +49,4 @@ int ui_pick_dice(const char *title, const char *info, const char *const *opts, i
 void ui_celebrate(const char *l1, const char *l2);   // mascot animation after signing   // pages through the words with BOOT
 
 // Paged review. 1 = approved, 0 = rejected, -1 = timeout/abort.
-int  ui_review(const bs_psbt_t *p, int timeout_ms, int (*abort_cb)(void));
+int  ui_review(const bs_psbt_t *p, int timeout_ms, int (*abort_cb)(void), bool remote_code);

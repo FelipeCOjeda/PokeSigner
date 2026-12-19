@@ -217,6 +217,20 @@ static void request_security(uint16_t conn) {
 }
 
 #if CONFIG_PS_BOARD_S3_TOUCH
+static void reset_tx_subscription(void) {
+    // Signy subscribes explicitly on every connection. Do not restore a stale
+    // TX subscription before that GATT exchange. Leave all bonding keys intact.
+    const struct ble_store_key_cccd key = {
+        .peer_addr = *BLE_ADDR_ANY,
+        .chr_val_handle = s_tx_handle,
+    };
+    int rc;
+    unsigned removed = 0;
+    while ((rc = ble_store_delete_cccd(&key)) == 0) removed++;
+    if (rc != BLE_HS_ENOENT) printf("[BLE] erro ao renovar notificacoes: 0x%X\n", rc);
+    else printf("[BLE] notificacoes renovadas (%u antigas)\n", removed);
+}
+
 static bool has_saved_bond(uint16_t conn) {
     struct ble_gap_conn_desc desc;
     if (ble_gap_conn_find(conn, &desc) != 0) return false;
@@ -241,6 +255,7 @@ static int gap_event(struct ble_gap_event *ev, void *arg) {
             printf("[BLE] conectado\n");
             show_link(UI_CONNECTED);
 #if CONFIG_PS_BOARD_S3_TOUCH
+            reset_tx_subscription();
             // On reconnection, let Android finish GATT setup before requesting encryption.
             // RX still requires an encrypted, authenticated connection for every command.
             if (has_saved_bond(s_conn)) {

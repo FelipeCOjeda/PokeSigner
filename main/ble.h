@@ -13,6 +13,7 @@
 #define CMD_CANCEL     0x05
 #define CMD_NEXT       0x06   // next review page
 #define CMD_PREV       0x07   // previous review page
+#define CMD_READ_MODE  0x08   // opt into authenticated TX reads (S3)
 
 #define RSP_INFO       0x81   // JSON
 #define RSP_SIGNED     0x82   // raw signed PSBT

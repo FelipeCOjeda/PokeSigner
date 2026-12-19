@@ -43,6 +43,10 @@ A diferença principal: o PokeSigner devolve um **PSBT com assinatura parcial**,
 ```
 O quadro pode chegar fatiado em várias escritas ou notificações: acumule até ter `5 + len` bytes. O payload tem no máximo 32 KB.
 
+### Transporte por leitura no ESP32-S3 (0.9.7+)
+
+Depois de estabelecer o pareamento autenticado, leia a característica TX. Se o valor for o texto ASCII `PSREAD1`, envie pelo RX o quadro `08 00 00 00 00` para usar leituras a partir dessa conexão. Faça um PING antes de enviar a PSBT e acumule os bytes das leituras TX com o mesmo formato de quadros acima. Uma leitura vazia significa que ainda não há bytes disponíveis. Tanto RX quanto TX exigem criptografia autenticada. Serializar leituras e escritas GATT, inclusive os comandos de confirmação. O modo de leitura evita a dependência do descritor de notificações do Android e é reiniciado ao desconectar. Clientes antigos continuam usando notificações.
+
 ### Comandos
 | Envia | Payload | Resposta |
 |---|---|---|

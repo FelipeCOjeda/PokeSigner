@@ -38,9 +38,6 @@
 #include "display.h"
 #include "board.h"
 #include "psbt_sd.h"
-#if CONFIG_PS_BOARD_S3_TOUCH
-#include "pokemon_gen1.h"
-#endif
 
 #define APPROVE_HOLD_MS 2000
 #define CONFIRM_TIMEOUT_MS 120000
@@ -654,71 +651,11 @@ static int pass_type(char *out, size_t cap) {
 }
 
 #if CONFIG_PS_BOARD_S3_TOUCH
-static unsigned pokemon_draw(void) {
-    const unsigned limit = (UINT32_MAX / 151u) * 151u;
-    uint32_t random;
-    bootloader_random_enable();
-    do { random = esp_random(); } while (random >= limit);
-    bootloader_random_disable();
-    return random % 151u + 1u;
-}
-
-static int pokemon_backup(void) {
-    int value = 0, n = 0;
-    for (;;) {
-        char info[24];
-        if (n) snprintf(info, sizeof(info), "%0*d", n, value);
-        else snprintf(info, sizeof(info), "Digite 3 digitos");
-        uint32_t enabled = n < 3 ? 0x5ffu : 0;
-        if (n) enabled |= UINT32_C(1) << 9;
-        if (n == 3) enabled |= UINT32_C(1) << 11;
-        const int key = ui_pick_keyboard("DEX ANOTADO", info, true, enabled);
-        bs_wipe(info, sizeof(info));
-        if (key < 0) return -1;
-        if (key == 11 && n == 3) return value;
-        if (key == 9 && n) { n--; value /= 10; }
-        else if (n < 3 && key >= 0 && (key < 9 || key == 10)) {
-            value = value * 10 + (key == 10 ? 0 : key + 1);
-            n++;
-        }
-    }
-}
-
-static int pass_device(char *out, size_t cap, bool restore) {
-    static const char *const modes[] = {"NENHUMA", "POKEMON", "PERSONALIZADA"};
-    const int mode = ui_pick("PASSPHRASE BIP39", "Escolha uma opcao", modes, 3, 0);
+static int pass_device(char *out, size_t cap) {
+    static const char *const modes[] = {"NENHUMA", "PERSONALIZADA"};
+    const int mode = ui_pick("PASSPHRASE BIP39", "Escolha uma opcao", modes, 2, 0);
     if (mode == 0) { out[0] = 0; return 0; }
-    if (mode == 1) {
-        if (restore) {
-            for (;;) {
-                const int id = pokemon_backup();
-                if (id < 0) return -1;
-                if (id >= 1 && id <= 151) {
-                    const int check = pokemon_backup();
-                    if (check < 0) return -1;
-                    if (check == id) {
-                        snprintf(out, cap, "pokemon:%d:%s", id, PS_POKEMON[id - 1]);
-                        return 0;
-                    }
-                }
-                ui_msg("DEX NAO CONFERE", "Use o numero do backup.", NULL, C_RED);
-                vTaskDelay(pdMS_TO_TICKS(1200));
-            }
-        }
-        const unsigned id = pokemon_draw();
-        snprintf(out, cap, "pokemon:%u:%s", id, PS_POKEMON[id - 1]);
-        do {
-            char dex[32];
-            snprintf(dex, sizeof(dex), "Anote o numero Dex %03u", id);
-            ui_msg("BACKUP POKEMON", dex, "Use AVANCAR apos anotar.", C_WHITE);
-            while (ui_wait_button(100000, 0, NULL) != BTN_SHORT) {}
-            const int check = pokemon_backup();
-            if (check < 0) { bs_wipe(out, cap); return -1; }
-            if (check == (int)id) return 0;
-            ui_msg("DEX INCORRETO", "Confira o backup.", NULL, C_RED);
-            vTaskDelay(pdMS_TO_TICKS(1200));
-        } while (1);
-    }
+    if (mode != 1) return -1;
     char check[257] = {0};
     if (pass_type(out, cap) != 0) return -1;
     for (;;) {
@@ -832,7 +769,7 @@ static void setup_seed_device(seed_store_t *s) {
             do { ui_seed_words(mn); } while (!verify_words(mn));
             bs_wipe(mn, sizeof(mn));
         }
-        if (pass_device(s->pass, sizeof(s->pass), restore) != 0) { bs_wipe(s, sizeof(*s)); continue; }
+        if (pass_device(s->pass, sizeof(s->pass)) != 0) { bs_wipe(s, sizeof(*s)); continue; }
 #else
         static const char *const M[4] = {"GERAR", "DADOS", "IMPORTAR", "VIA PC"};
         int m = ui_pick("NOVA CARTEIRA", "Aperte: troca. Segure: escolhe.", M, 4, 0);

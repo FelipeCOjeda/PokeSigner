@@ -1,6 +1,6 @@
 // Offline cache for the installer: after the first visit everything (page, flashing
 // library, font, firmware) is served from the browser cache when there is no internet.
-const CACHE = "pokesigner-0.9.7";
+const CACHE = "pokesigner-0.9.7-ui.1";
 const FILES = [
  "./",
  "index.html",

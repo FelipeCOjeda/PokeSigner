@@ -410,16 +410,32 @@ static int verify_words(const char *mn) {
 
 // Types one BIP39 word with the buttons: only letters that lead to a valid word
 // are offered, and the word list appears as soon as it is short.
-static int enter_word(int pos, int total, char out[12]) {
+static bool word_allowed(const uint8_t *allowed, int index) {
+    return index >= 0 && index < 2048 && (!allowed || (allowed[index / 8] & (1u << (index % 8))));
+}
+
+static bool number_range_allowed(const uint8_t *allowed, int lo, int hi) {
+    if (lo < 1) lo = 1;
+    if (hi > 2048) hi = 2048;
+    if (lo > hi) return false;
+    if (!allowed) return true;
+    for (int number = lo; number <= hi; number++)
+        if (word_allowed(allowed, number - 1)) return true;
+    return false;
+}
+
+static int enter_word(int pos, int total, char out[12], const uint8_t *allowed) {
 #if CONFIG_PS_TOUCH_UI
     char pre[12] = {0}, title[32], info[32];
     size_t length = 0;
-    snprintf(title, sizeof(title), "PALAVRA %d/%d POR LETRAS", pos, total);
+    if (allowed) snprintf(title, sizeof(title), "ULTIMA - CHECKSUM");
+    else snprintf(title, sizeof(title), "PALAVRA %d/%d POR LETRAS", pos, total);
     for (;;) {
         uint32_t enabled = length ? UINT32_C(1) << 26 : 0;
         const char *candidate = NULL;
         unsigned matches = 0;
         for (int i = 0; i < 2048; i++) {
+            if (!word_allowed(allowed, i)) continue;
             const char *word = BS_BIP39_WORDS[i];
             if (strncmp(word, pre, length) != 0) continue;
             matches++;
@@ -427,7 +443,7 @@ static int enter_word(int pos, int total, char out[12]) {
             if (word[length]) enabled |= UINT32_C(1) << (word[length] - 'a');
         }
         const int exact = length ? bs_bip39_word_index(pre, length) : -1;
-        if (exact >= 0) candidate = BS_BIP39_WORDS[exact];
+        if (word_allowed(allowed, exact)) candidate = BS_BIP39_WORDS[exact];
         else if (matches != 1) candidate = NULL;
         if (candidate) {
             enabled |= UINT32_C(1) << 27;
@@ -455,13 +471,13 @@ static int enter_word(int pos, int total, char out[12]) {
     static char L[26][2];
     char pre[12] = {0}, title[24], info[24];
     int pl = 0;
-    snprintf(title, sizeof(title), "PALAVRA %d/%d", pos, total);
+    if (allowed) snprintf(title, sizeof(title), "ULTIMA - CHECKSUM");
+    else snprintf(title, sizeof(title), "PALAVRA %d/%d", pos, total);
     for (;;) {
-        int cnt = 0, first = -1;
+        int cnt = 0;
         uint32_t letters = 0;
         for (int i = 0; i < 2048; i++)
-            if (!strncmp(BS_BIP39_WORDS[i], pre, pl)) {
-                if (first < 0) first = i;
+            if (word_allowed(allowed, i) && !strncmp(BS_BIP39_WORDS[i], pre, pl)) {
                 cnt++;
                 if ((int)strlen(BS_BIP39_WORDS[i]) > pl) letters |= 1u << (BS_BIP39_WORDS[i][pl] - 'a');
             }
@@ -469,7 +485,8 @@ static int enter_word(int pos, int total, char out[12]) {
         const char *o[28];
         int k = 0;
         if (pl > 0 && cnt <= 8) {
-            for (int i = first; k < cnt; i++) o[k++] = BS_BIP39_WORDS[i];   // the list is sorted
+            for (int i = 0; i < 2048; i++)
+                if (word_allowed(allowed, i) && !strncmp(BS_BIP39_WORDS[i], pre, pl)) o[k++] = BS_BIP39_WORDS[i];
             o[k++] = "<APAGAR";
             int r = ui_pick(title, info, o, k, 0);
             if (r == k - 1) { pre[--pl] = 0; continue; }
@@ -477,6 +494,7 @@ static int enter_word(int pos, int total, char out[12]) {
             return 0;
         }
         int exact = pl ? bs_bip39_word_index(pre, pl) : -1;
+        if (!word_allowed(allowed, exact)) exact = -1;
         if (exact >= 0) o[k++] = BS_BIP39_WORDS[exact];
         int nl = k;
         for (int c = 0; c < 26; c++)
@@ -494,21 +512,34 @@ static int enter_word(int pos, int total, char out[12]) {
 // Types a word by its number in the official BIP39 list (1..2048 = line number
 // of english.txt): 4 digits, only digits that can still give 1..2048 are offered,
 // then the word is shown for confirmation.
-static int enter_word_num(int pos, int total, char out[12]) {
+static int enter_word_num(int pos, int total, char out[12], const uint8_t *allowed) {
+    static const int P10[5] = {1, 10, 100, 1000, 10000};
 #if CONFIG_PS_TOUCH_UI
     char title[32], info[32];
     int value = 0, digits = 0;
-    snprintf(title, sizeof(title), "PALAVRA %d/%d POR NUMERO", pos, total);
+    if (allowed) snprintf(title, sizeof(title), "ULTIMA - CHECKSUM");
+    else snprintf(title, sizeof(title), "PALAVRA %d/%d POR NUMERO", pos, total);
     for (;;) {
-        uint32_t enabled = digits < 4 ? 0x5ffu : 0;
+        uint32_t enabled = 0;
+        if (digits < 4) {
+            for (int d = 0; d < 10; d++) {
+                for (int rem = 0; rem <= 3 - digits; rem++) {
+                    int lo = (value * 10 + d) * P10[rem];
+                    if (number_range_allowed(allowed, lo, lo + P10[rem] - 1)) {
+                        enabled |= UINT32_C(1) << (d ? d - 1 : 10);
+                        break;
+                    }
+                }
+            }
+        }
         if (digits) enabled |= UINT32_C(1) << 9;
-        if (digits && value >= 1 && value <= 2048) {
+        if (digits && word_allowed(allowed, value - 1)) {
             enabled |= UINT32_C(1) << 11;
             snprintf(info, sizeof(info), "%0*d = %s", digits, value, BS_BIP39_WORDS[value - 1]);
         } else snprintf(info, sizeof(info), "1-2048: %0*d_", digits, value);
         const int key = ui_pick_keyboard(title, info, true, enabled);
         if (key < 0) { bs_wipe(info, sizeof(info)); return -1; }
-        if (key == 11 && value >= 1 && value <= 2048) {
+        if (key == 11 && digits && word_allowed(allowed, value - 1)) {
             strcpy(out, BS_BIP39_WORDS[value - 1]);
             bs_wipe(info, sizeof(info));
             return 0;
@@ -522,16 +553,16 @@ static int enter_word_num(int pos, int total, char out[12]) {
 #else
     static const char *const D[10] = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9"};
     char title[24], info[24];
-    snprintf(title, sizeof(title), "PALAVRA %d/%d", pos, total);
+    if (allowed) snprintf(title, sizeof(title), "ULTIMA - CHECKSUM");
+    else snprintf(title, sizeof(title), "PALAVRA %d/%d", pos, total);
     for (;;) {
         int v = 0, nd = 0;
         while (nd < 4) {
-            static const int P10[5] = {1, 10, 100, 1000, 10000};
             const char *o[11]; int dig[11], k = 0;
             int rem = 3 - nd;
             for (int d = 0; d < 10; d++) {
                 int lo = (v * 10 + d) * P10[rem], hi = lo + P10[rem] - 1;
-                if (hi >= 1 && lo <= 2048) { dig[k] = d; o[k++] = D[d]; }
+                if (number_range_allowed(allowed, lo, hi)) { dig[k] = d; o[k++] = D[d]; }
             }
             if (nd) { dig[k] = -1; o[k++] = "<APAGAR"; }
             char shown[8];
@@ -554,6 +585,15 @@ static int join_words(char w[24][12], int n, char *mn, size_t cap) {
     return (int)o;
 }
 
+static int last_word_filter(char w[24][12], int nw, uint8_t allowed[256]) {
+    uint16_t indices[23];
+    for (int i = 0; i < nw - 1; i++)
+        indices[i] = (uint16_t)bs_bip39_word_index(w[i], strlen(w[i]));
+    const int result = bs_bip39_last_words(indices, nw - 1, allowed);
+    bs_wipe(indices, sizeof(indices));
+    return result;
+}
+
 static int import_device(seed_store_t *s) {
 #if CONFIG_PS_TOUCH_UI
     static const char *const NW[] = {"12", "15", "18", "21", "24", "VOLTAR"};
@@ -567,9 +607,17 @@ static int import_device(seed_store_t *s) {
     static const char *const HOW[2] = {"NUMEROS", "LETRAS"};
     int by_num = ui_pick("DIGITAR POR", "Numero 1-2048 da lista ou letras", HOW, 2, 0) == 0;
     char w[24][12], mn[400];
+    uint8_t allowed[256];
     memset(w, 0, sizeof(w));
     for (int i = 0; i < nw;) {
-        if ((by_num ? enter_word_num : enter_word)(i + 1, nw, w[i]) == 0) i++;
+        const uint8_t *filter = NULL;
+        if (i == nw - 1) {
+            if (last_word_filter(w, nw, allowed) < 0) { bs_wipe(w, sizeof(w)); return -1; }
+            filter = allowed;
+        }
+        const int entered = (by_num ? enter_word_num : enter_word)(i + 1, nw, w[i], filter);
+        bs_wipe(allowed, sizeof(allowed));
+        if (entered == 0) i++;
         else if (i > 0) i--;
         else { bs_wipe(w, sizeof(w)); return -1; }
     }
@@ -584,7 +632,14 @@ static int import_device(seed_store_t *s) {
             for (int i = 0; i < nw; i++) { snprintf(lab[i], sizeof(lab[i]), "%d %s", i + 1, w[i]); o[i] = lab[i]; }
             int i = ui_pick("QUAL PALAVRA?", NULL, o, nw, 0);
             bs_wipe(lab, sizeof(lab));
-            (by_num ? enter_word_num : enter_word)(i + 1, nw, w[i]);
+            if (i < 0 || i >= nw) continue;
+            const uint8_t *filter = NULL;
+            if (i == nw - 1) {
+                if (last_word_filter(w, nw, allowed) < 0) continue;
+                filter = allowed;
+            }
+            (by_num ? enter_word_num : enter_word)(i + 1, nw, w[i], filter);
+            bs_wipe(allowed, sizeof(allowed));
         } else if (c == 1) {
             ui_seed_words(mn);
         } else {

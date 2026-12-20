@@ -178,7 +178,7 @@
       <li>Na placa, escolha <b>VIA PC</b> (a placa só aceita palavras do computador nesse modo, escolhido por você no dispositivo).</li>
       <li>Clique em <b>Conectar</b> (acima).</li>
       <li><b>Desligue a internet</b> (Wi-Fi e cabo). Esta página continua funcionando sem internet.</li>
-      <li>Digite <b>clicando</b> no teclado virtual. As teclas mudam de lugar a cada palavra.</li>
+      <li>Digite <b>clicando</b> no teclado virtual. As teclas mudam de lugar a cada palavra. A última palavra oferece somente opções com checksum BIP39 válido.</li>
       <li>Clique em <b>Enviar para a placa</b> e confira as palavras na tela da placa.</li>
     </ol>
     <p><span id="netBadge" class="net on">INTERNET: ?</span> <span id="offBadge" class="muted"></span></p>
@@ -453,7 +453,7 @@
   const W = window.BIP39_WORDS || [];
   const rnd = (n) => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % n; };
   const shuffle = (arr) => { for (let i = arr.length - 1; i > 0; i--) { const j = rnd(i + 1); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; };
-  const vk = { words: [], cur: "", order: null, pass: "", shift: false, porder: null, busy: false };
+  const vk = { words: [], cur: "", order: null, pass: "", shift: false, porder: null, busy: false, renderId: 0, lastFilter: null, lastAllowed: null };
   const mode = () => document.querySelector("input[name=vkmode]:checked").value;
   const count = () => +document.querySelector("input[name=vkcount]:checked").value;
   function el(tag, cls, txt, fn) { const b = document.createElement(tag); if (cls) b.className = cls; b.textContent = txt; if (fn) b.onclick = fn; return b; }
@@ -471,31 +471,99 @@
     return hb.slice(0, cs) === bits.slice(-cs);
   }
 
-  function addWord(w) { if (vk.words.length < count()) vk.words.push(w); vk.cur = ""; vk.order = null; vkRender(); }
+  async function validLastWords(prefix, total) {
+    const cs = total / 3, suffixBits = 11 - cs;
+    const bits = prefix.map(w => W.indexOf(w).toString(2).padStart(11, "0")).join("");
+    const choices = Array.from({length: 1 << suffixBits}, async (_, suffix) => {
+      const entropyBits = bits + suffix.toString(2).padStart(suffixBits, "0");
+      const ent = new Uint8Array(entropyBits.length / 8);
+      for (let i = 0; i < ent.length; i++) ent[i] = parseInt(entropyBits.slice(i * 8, i * 8 + 8), 2);
+      try {
+        const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", ent));
+        return W[(suffix << cs) | (hash[0] >>> (8 - cs))];
+      } finally { ent.fill(0); }
+    });
+    return await Promise.all(choices);
+  }
 
-  function vkRender() {
+  function numberPrefixPossible(prefix, candidates) {
+    for (let remaining = 0; remaining <= 4 - prefix.length; remaining++) {
+      const size = 10 ** remaining, low = Number(prefix) * size;
+      const high = low + size - 1;
+      if (candidates ? candidates.some(n => low <= n && n <= high) : low <= 2048 && high >= 1) return true;
+    }
+    return false;
+  }
+
+  function addWord(w) {
+    if (vk.words.length >= count() || !W.includes(w)) return;
+    if (vk.words.length === count() - 1 && !vk.lastAllowed?.has(w)) return;
+    vk.words.push(w);
+    vk.cur = ""; vk.order = null; vkRender();
+  }
+
+  async function vkRender() {
+    const renderId = ++vk.renderId;
     const n = vk.words.length, full = n >= count(), show = $("vkShow").checked;
+    const total = count();
     const keys = $("vkKeys"), sugg = $("vkSugg");
     keys.textContent = ""; sugg.textContent = "";
+    vk.ok = false;
+    vk.lastAllowed = null;
+    vkUpdate();
+    const list = $("vkWords"); list.textContent = "";
+    vk.words.forEach((w, i) => list.appendChild(el("div", "", (i + 1) + ". " + (show ? w + " (" + (W.indexOf(w) + 1) + ")" : "••••••"))));
+    let candidates = W;
+    if (n === total - 1) {
+      const prefix = vk.words.slice();
+      if (!vk.lastFilter || vk.lastFilter.total !== total || prefix.some((w, i) => w !== vk.lastFilter.prefix[i])) {
+        vk.lastFilter = {total, prefix, promise: validLastWords(prefix, total)};
+      }
+      $("vkCheck").textContent = "Calculando últimas palavras válidas...";
+      try {
+        candidates = await vk.lastFilter.promise;
+      } catch (_) {
+        if (renderId === vk.renderId) $("vkCheck").textContent = "Falha no cálculo do checksum.";
+        return;
+      }
+      if (renderId !== vk.renderId) return;
+      vk.lastAllowed = new Set(candidates);
+      $("vkCheck").textContent = candidates.length + " opções com checksum válido";
+    } else {
+      vk.lastFilter = null;
+      $("vkCheck").textContent = "";
+    }
     if (full) $("vkCur").textContent = "PRONTO (" + n + " palavras)";
     else if (mode() === "n") {
       const v = vk.cur ? +vk.cur : 0;
       $("vkCur").textContent = "Palavra " + (n + 1) + "/" + count() + ": nº " + (show ? vk.cur : "•".repeat(vk.cur.length)) + "_";
       if (!vk.order) vk.order = shuffle(["0","1","2","3","4","5","6","7","8","9"]);
-      for (const d of vk.order) keys.appendChild(el("button", "", d, () => { if (vk.cur.length < 4 && +(vk.cur + d) <= 2048) { vk.cur += d; vkRender(); } }));
-      if (v >= 1 && v <= 2048) sugg.appendChild(el("button", "", "OK: nº " + v + (show ? " = " + W[v - 1] : ""), () => addWord(W[v - 1])));
+      const validNumbers = vk.lastAllowed ? candidates.map(w => W.indexOf(w) + 1) : null;
+      for (const d of vk.order)
+        if (vk.cur.length < 4 && numberPrefixPossible(vk.cur + d, validNumbers))
+          keys.appendChild(el("button", "", d, () => { vk.cur += d; vkRender(); }));
+      if (v >= 1 && v <= 2048 && (!vk.lastAllowed || vk.lastAllowed.has(W[v - 1])))
+        sugg.appendChild(el("button", "", "OK: nº " + v + (show ? " = " + W[v - 1] : ""), () => addWord(W[v - 1])));
     } else {
       $("vkCur").textContent = "Palavra " + (n + 1) + "/" + count() + ": " + (show ? vk.cur : "•".repeat(vk.cur.length)) + "_";
-      const cand = W.filter(w => w.startsWith(vk.cur));
+      const cand = candidates.filter(w => w.startsWith(vk.cur));
       const letters = new Set(cand.filter(w => w.length > vk.cur.length).map(w => w[vk.cur.length]));
       if (!vk.order) vk.order = shuffle("abcdefghijklmnopqrstuvwxyz".split(""));
       for (const c of vk.order) if (letters.has(c)) keys.appendChild(el("button", "", c, () => { vk.cur += c; vkRender(); }));
-      if (vk.cur && cand.length <= 8) for (const w of cand) sugg.appendChild(el("button", "", show ? w : w.slice(0, vk.cur.length) + "…", () => addWord(w)));
+      if (vk.cur && (cand.length === 1 || (show && cand.length <= 8))) {
+        for (const w of cand) sugg.appendChild(el("button", "", show ? w : "OK: palavra única", () => addWord(w)));
+      } else if (cand.includes(vk.cur)) {
+        const exact = vk.cur;
+        sugg.appendChild(el("button", "", show ? exact : "OK: palavra completa", () => addWord(exact)));
+      }
     }
-    const list = $("vkWords"); list.textContent = "";
-    vk.words.forEach((w, i) => list.appendChild(el("div", "", (i + 1) + ". " + (show ? w + " (" + (W.indexOf(w) + 1) + ")" : "••••••"))));
-    if (full) checksumOk(vk.words).then(ok => { vk.ok = ok; $("vkCheck").textContent = ok ? "checksum OK" : "checksum ERRADO: confira as palavras"; vkUpdate(); });
-    else { vk.ok = false; $("vkCheck").textContent = ""; vkUpdate(); }
+    if (full) {
+      const ok = await checksumOk(vk.words.slice());
+      if (renderId !== vk.renderId) return;
+      vk.ok = ok;
+      $("vkCheck").textContent = ok ? "checksum OK" : "checksum ERRADO: confira as palavras";
+      vkUpdate();
+    }
   }
 
   const PSETS = { a: "abcdefghijklmnopqrstuvwxyz", A: "ABCDEFGHIJKLMNOPQRSTUVWXYZ", d: "0123456789.-_:!@#$%&*?/+=,;() " };
@@ -545,7 +613,12 @@
   $("vkUndo").onclick = () => { vk.words.pop(); vk.cur = ""; vk.order = null; vkRender(); };
   $("vkClear").onclick = () => { vk.words = []; vk.cur = ""; vk.order = null; vkRender(); };
   $("vkShow").onchange = vkRender;
-  document.querySelectorAll("input[name=vkmode],input[name=vkcount]").forEach(r => r.onchange = () => { vk.cur = ""; vk.order = null; if (vk.words.length > count()) vk.words.length = count(); vkRender(); });
+  document.querySelectorAll("input[name=vkmode]").forEach(r => r.onchange = () => { vk.cur = ""; vk.order = null; vkRender(); });
+  document.querySelectorAll("input[name=vkcount]").forEach(r => r.onchange = () => {
+    vk.cur = ""; vk.order = null;
+    if (vk.words.length >= count()) vk.words.length = count() - 1;
+    vkRender();
+  });
   $("vpShift").onclick = () => { vk.shift = !vk.shift; vk.porder = null; vpRender(); };
   $("vpBack").onclick = () => { vk.pass = vk.pass.slice(0, -1); vpRender(); };
   $("vpClear").onclick = () => { vk.pass = ""; vpRender(); };

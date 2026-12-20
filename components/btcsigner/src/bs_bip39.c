@@ -17,6 +17,33 @@ int bs_bip39_word_index(const char *word, size_t len) {
     return -1;
 }
 
+int bs_bip39_last_words(const uint16_t *prefix, size_t count, uint8_t allowed[256]) {
+    memset(allowed, 0, 256);
+    const size_t words = count + 1;
+    if (words < 12 || words > 24 || words % 3) return -1;
+    const size_t checksum = words / 3;
+    const unsigned suffix_bits = 11 - checksum;
+    const unsigned choices = 1u << suffix_bits;
+    uint8_t entropy[32] = {0}, hash[32];
+    for (size_t i = 0; i < count; i++) {
+        if (prefix[i] >= 2048) { bs_wipe(entropy, sizeof(entropy)); return -1; }
+        for (size_t b = 0; b < 11; b++) {
+            const size_t bit = i * 11 + b;
+            if (prefix[i] & (1u << (10 - b))) entropy[bit / 8] |= 1u << (7 - bit % 8);
+        }
+    }
+    const size_t bytes = (words * 11 - checksum) / 8;
+    for (unsigned suffix = 0; suffix < choices; suffix++) {
+        entropy[bytes-1] = (entropy[bytes-1] & ~(choices - 1)) | suffix;
+        bs_sha256(entropy, bytes, hash);
+        const unsigned index = (suffix << checksum) | (hash[0] >> (8 - checksum));
+        allowed[index / 8] |= 1u << (index % 8);
+    }
+    bs_wipe(entropy, sizeof(entropy));
+    bs_wipe(hash, sizeof(hash));
+    return (int)choices;
+}
+
 int bs_bip39_from_entropy(const uint8_t *entropy, size_t len, char *out, size_t outlen) {
     if (len < 16 || len > 32 || len % 4) return -1;
     uint8_t buf[33], h[32];

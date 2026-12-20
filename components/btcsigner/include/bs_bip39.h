@@ -19,3 +19,6 @@ int bs_bip39_normalize(const char *mnemonic, char *out, size_t outlen);
 void bs_bip39_seed(const char *mnemonic, const char *passphrase, uint8_t seed[64]);
 
 int bs_bip39_word_index(const char *word, size_t len);
+
+// Bit i corresponds to BIP39 word index i. Prefix contains every word except the last.
+int bs_bip39_last_words(const uint16_t *prefix, size_t count, uint8_t allowed[256]);

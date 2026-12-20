@@ -41,7 +41,9 @@
 
 #define APPROVE_HOLD_MS 2000
 #define CONFIRM_TIMEOUT_MS 120000
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_BOARD_CYD_28
+#define NVS_NS "ps_cyd_touch"
+#elif CONFIG_PS_TOUCH_UI
 #define NVS_NS "ps_s3_touch"
 #else
 #define NVS_NS "pokesigner"
@@ -118,7 +120,7 @@ typedef struct { uint8_t ent[32]; size_t ent_len; char pass[257]; } seed_store_t
 static int seed_load(seed_store_t *s) {
     nvs_handle_t h;
     const esp_err_t opened = nvs_open(NVS_NS, NVS_READONLY, &h);
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
     if (opened != ESP_OK) return opened == ESP_ERR_NVS_NOT_FOUND ? -1 : -2;
     uint8_t record[sizeof(s->ent) + sizeof(s->pass) + 1];
     size_t len = sizeof(record);
@@ -157,7 +159,7 @@ static int seed_load(seed_store_t *s) {
 static int seed_save(const seed_store_t *s) {
     nvs_handle_t h;
     if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK) return -1;
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
     uint8_t record[sizeof(s->ent) + sizeof(s->pass) + 1] = {0};
     if (s->ent_len < 16 || s->ent_len > sizeof(s->ent) || s->ent_len % 4 != 0) {
         nvs_close(h);
@@ -368,7 +370,7 @@ static int split_words(const char *mn, char w[24][12]) {
 }
 
 // Select independent, distinct backup positions before asking their words.
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
 #define BACKUP_QUESTIONS 4
 #else
 #define BACKUP_QUESTIONS 3
@@ -409,7 +411,7 @@ static int verify_words(const char *mn) {
 // Types one BIP39 word with the buttons: only letters that lead to a valid word
 // are offered, and the word list appears as soon as it is short.
 static int enter_word(int pos, int total, char out[12]) {
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
     char pre[12] = {0}, title[32], info[32];
     size_t length = 0;
     snprintf(title, sizeof(title), "PALAVRA %d/%d POR LETRAS", pos, total);
@@ -493,7 +495,7 @@ static int enter_word(int pos, int total, char out[12]) {
 // of english.txt): 4 digits, only digits that can still give 1..2048 are offered,
 // then the word is shown for confirmation.
 static int enter_word_num(int pos, int total, char out[12]) {
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
     char title[32], info[32];
     int value = 0, digits = 0;
     snprintf(title, sizeof(title), "PALAVRA %d/%d POR NUMERO", pos, total);
@@ -553,7 +555,7 @@ static int join_words(char w[24][12], int n, char *mn, size_t cap) {
 }
 
 static int import_device(seed_store_t *s) {
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
     static const char *const NW[] = {"12", "15", "18", "21", "24", "VOLTAR"};
     const int length = ui_pick("RESGATAR CARTEIRA", "Quantas palavras?", NW, 6, 0);
     if (length < 0 || length == 5) return -1;
@@ -594,7 +596,7 @@ static int import_device(seed_store_t *s) {
 }
 
 static int pass_type(char *out, size_t cap) {
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
     static const char *const sets[] = {"abcdefghijklmnopqrstuvwxyz", "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
                                        "0123456789.-_:!@#$%&*?/+=,;()"};
     size_t n = 0;
@@ -650,7 +652,7 @@ static int pass_type(char *out, size_t cap) {
 #endif
 }
 
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
 static int pass_device(char *out, size_t cap) {
     static const char *const modes[] = {"NENHUMA", "PERSONALIZADA"};
     const int mode = ui_pick("PASSPHRASE BIP39", "Escolha uma opcao", modes, 2, 0);
@@ -755,7 +757,7 @@ static int setup_seed_pc(seed_store_t *s) {
 static void setup_seed_device(seed_store_t *s) {
     char mn[400];
     for (;;) {
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
         static const char *const setup[] = {"NOVA CARTEIRA", "RESGATAR CARTEIRA"};
         const bool restore = ui_pick_setup(setup, 2) == 1;
         if (restore) {
@@ -820,7 +822,7 @@ static int s_src;                // source of the job being handled
 static volatile int s_menu;      // device menu open
 static int s_ble_on = 1;
 static QueueHandle_t s_jobs;
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
 static SemaphoreHandle_t s_screen_action;
 #endif
 static uint8_t s_out[PROTO_MAX_PAYLOAD + 4096];
@@ -882,7 +884,7 @@ static void handle_sign(const uint8_t *psbt, size_t len) {
         ui_refresh_idle();
         return;
     }
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
     if (!s_psbt.fee_known) { reply_err("taxa desconhecida"); return; }
     const unsigned count = s_psbt.n_out;
     for (unsigned i = 0; i < count; i++) {
@@ -899,7 +901,7 @@ static void handle_sign(const uint8_t *psbt, size_t len) {
 #endif
     bs_psbt_summary(&s_psbt, s_text, sizeof(s_text));
     printf("\n%s\n", s_text);
-#if !CONFIG_PS_BOARD_S3_TOUCH
+#if !CONFIG_PS_TOUCH_UI
     if (ui_has_display())
         printf("Revise na tela. BOOT (ou o celular) avanca as paginas; na ultima: segure BOOT 2s ou digite no celular o codigo da tela = APROVAR.\n");
     else
@@ -913,14 +915,14 @@ static void handle_sign(const uint8_t *psbt, size_t len) {
         ui_refresh_idle();
         return;
     }
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
     if (disconnected()) { ui_refresh_idle(); return; }
 #endif
     size_t olen;
     r = bs_psbt_sign(&s_psbt, s_out, sizeof(s_out), &olen);
     if (r) { printf("[PSBT] erro ao assinar: %s\n", bs_strerror(r)); reply_err(bs_strerror(r)); ui_refresh_idle(); return; }
     printf("[PSBT] assinado (%u entradas), enviando %u bytes\n", (unsigned)s_psbt.n_sign, (unsigned)olen);
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
     if (s_src == SRC_SD) {
         const char *err = psbt_sd_write(s_out, olen);
         if (!err) ui_celebrate("Salva no microSD.", "Escaneie o QR.");
@@ -975,7 +977,7 @@ static void handle_job(job_t *jp) {
         break;
     }
     case CMD_SIGN_PSBT:
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
         if (xSemaphoreTake(s_screen_action, 0) != pdTRUE) {
             reply_err("tela ocupada: feche o menu e tente de novo");
             break;
@@ -1012,7 +1014,7 @@ static void worker_task(void *arg) {
         handle_job(&j);
         job_done(&j);
         if (s_qr_len) {
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
             if (xSemaphoreTake(s_screen_action, 0) == pdTRUE) {
                 ui_qr_psbt(s_out, s_qr_len, qr_poll);
                 xSemaphoreGive(s_screen_action);
@@ -1036,7 +1038,7 @@ static void show_bip84_qr(void) {
         ui_qr_text(descriptor);
 }
 
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
 static int home_interrupted(void) {
     return ui_is_modal() || job_pending();
 }
@@ -1053,7 +1055,7 @@ static void show_home_qr(void) {
 
 // Opened by holding the button on the idle screen.
 static void device_menu(void) {
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
     uint8_t *card_psbt = NULL;
     size_t card_len = 0;
     if (xSemaphoreTake(s_screen_action, 0) != pdTRUE) return;
@@ -1061,7 +1063,7 @@ static void device_menu(void) {
     s_menu = 1;
     ui_set_modal(1);
     for (;;) {
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
         const char *o[] = {"QR CODE - XPUB BIP 84", s_ble_on ? "DESLIGAR BLE" : "LIGAR BLE", "MICROSD", "SAIR"};
         int r = ui_pick("POKESIGNER", "Watch-only e transporte", o, 4, 0);
         if (r == 2) {
@@ -1079,7 +1081,7 @@ static void device_menu(void) {
         if (r == 1) {
             static const char *const YN[2] = {"REINICIAR", "VOLTAR"};
             if (ui_pick(s_ble_on ? "DESLIGAR BLE?" : "LIGAR BLE?",
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
                         "A mudanca reinicia a placa.", YN, 2, 0) == 0) {
 #else
                         s_ble_on ? "Assinar so pelo cabo USB." : "Volta a falar com o celular.", YN, 2, 0) == 0) {
@@ -1096,7 +1098,7 @@ static void device_menu(void) {
     ui_set_modal(0);
     s_menu = 0;
     ui_refresh_idle();
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
     xSemaphoreGive(s_screen_action);
     if (card_psbt) {
         job_t j = {CMD_SIGN_PSBT, card_psbt, card_len, SRC_SD};
@@ -1140,7 +1142,7 @@ static void console_task(void *arg) {
         if (!strcmp(line, "info")) {
             if (bs_signer_get_info(0, 0, s_text, sizeof(s_text)) == 0) printf("%s\n", s_text);
         } else if (!strcmp(line, "girar")) {
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
             puts("Configure PS_S3_LANDSCAPE em main/board_config.h.");
 #else
             static uint8_t o = 0xff;
@@ -1183,7 +1185,7 @@ static void console_task(void *arg) {
 
 void app_main(void) {
     esp_err_t e = nvs_flash_init();
-#if !CONFIG_PS_BOARD_S3_TOUCH
+#if !CONFIG_PS_TOUCH_UI
     if (e == ESP_ERR_NVS_NO_FREE_PAGES || e == ESP_ERR_NVS_NEW_VERSION_FOUND) {
         ESP_ERROR_CHECK(nvs_flash_erase());
         e = nvs_flash_init();
@@ -1202,14 +1204,14 @@ void app_main(void) {
 
     seed_store_t st;
     memset(&st, 0, sizeof(st));
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
     if (!ui_has_display()) {
         printf("Tela ou touch indisponivel. Confira main/board_config.h.\n");
         return;
     }
 #endif
     int stored = seed_load(&st);
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
     if (stored == -2) {
         ui_msg("BACKUP LOCAL ILEGIVEL", "Falha ao ler a carteira.", NULL, C_RED);
         return;
@@ -1217,7 +1219,7 @@ void app_main(void) {
 #endif
     if (stored) {
         if (ui_has_display()) {
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
             puts("Configure a carteira na tela touch.");
 #else
             puts("Sem seed. Configure NO DISPOSITIVO, pelos botoes.");
@@ -1240,7 +1242,7 @@ void app_main(void) {
     printf("Fingerprint: %08" PRIx32 "\n", bs_signer_fingerprint());
 
     s_jobs = xQueueCreate(1, sizeof(job_t));
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
     s_screen_action = xSemaphoreCreateMutex();
     if (!s_jobs || !s_screen_action) abort();
 #endif
@@ -1253,7 +1255,7 @@ void app_main(void) {
     s_ble_on = ble_load();
     if (!s_ble_on) {
         ui_idle(UI_USB);
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
         puts("Bluetooth desligado. Use o menu touch para religar.");
 #else
         printf("Bluetooth DESLIGADO (o menu da placa liga de novo). Assine pelo cabo: comando 'assinar' / instalador.\n");
@@ -1274,12 +1276,12 @@ void app_main(void) {
     }
     printf("Memoria livre: %u bytes (minimo %u)\n", (unsigned)esp_get_free_heap_size(), (unsigned)esp_get_minimum_free_heap_size());
 
-#if !CONFIG_PS_BOARD_S3_TOUCH
+#if !CONFIG_PS_TOUCH_UI
     xTaskCreate(console_task, "console", 8192, NULL, 3, NULL);
 #endif
 
     for (;;) {
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
         if (home_interrupted()) { vTaskDelay(pdMS_TO_TICKS(50)); continue; }
         const int action = ui_home_action(home_interrupted);
         if (home_interrupted()) continue;

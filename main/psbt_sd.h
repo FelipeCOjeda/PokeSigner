@@ -1,7 +1,7 @@
 #pragma once
 #include "sdkconfig.h"
 
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
 #include <stddef.h>
 #include <stdint.h>
 

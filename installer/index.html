@@ -89,8 +89,8 @@
   <div class="card">
     <h2 class="px"><span class="n">&#9654;</span> 1. GRAVAR FIRMWARE</h2>
     <ol>
-      <li>Ligue a placa no computador pelo cabo USB-C (precisa ser um cabo de <b>dados</b>).</li>
-      <li>Escolha a sua placa abaixo, clique em <b>Instalar</b> e escolha a porta <i>“USB JTAG/serial debug unit”</i> (C6/C3/S3) ou <i>“USB Single Serial”/CH9102/CP2104</i> (T-Display).</li>
+      <li>Ligue a placa no computador pelo cabo USB da placa (precisa ser um cabo de <b>dados</b>).</li>
+      <li>Escolha a sua placa abaixo, clique em <b>Instalar</b> e escolha a porta <i>“USB JTAG/serial debug unit”</i> (C6/C3/S3) ou <i>“USB Single Serial”/CH9102/CP2104</i> (T-Display e CYD).</li>
       <li>Se seu modelo oferecer apagar a memória, preserve o backup antes de escolher essa opção.</li>
     </ol>
     <div class="boards">
@@ -100,6 +100,8 @@
         <span><b class="px">ESP32-C3</b><br>Spotpear ESP32-C3 LCD 1.44<br><small>tela 1,44" 128×128 · 3 botões</small></span></label>
       <label class="board"><input type="radio" name="board" value="tdisplay">
         <span><b class="px">ESP32</b><br>LilyGO T-Display 1.14<br><small>tela 1,14" 240×135 · 2 botões</small></span></label>
+      <label class="board"><input type="radio" name="board" value="cyd">
+        <span><b class="px">ESP32 touch 2,8″ - CYD</b><br>ESP32-2432S028R<br><small>ILI9341 SPI + XPT2046 · 320 × 240</small></span></label>
       <label class="board"><input type="radio" name="board" value="jc3248w535c">
         <span><b class="px">ESP32-S3 touch 3,5″ - Guition</b><br>JC3248W535C_I_Y<br><small>AXS15231B QSPI + touch I²C · 480 × 320</small></span></label>
       <label class="board"><input type="radio" name="board" value="s3-touch">
@@ -290,6 +292,7 @@
   if (!("serial" in navigator)) $("unsupported").style.display = "block";
 
   const HINTS = {
+    cyd: "ESP32-2432S028R (CYD), ILI9341 e XPT2046. Na primeira inicialização, toque nos quatro alvos para calibrar o touch. PSBT até 16 KB.",
     jc3248w535c: "Guition JC3248W535C_I_Y: tela e touch AXS15231B. Revise no touch e digite o código no Signy para aprovar.",
     "s3-touch": "ESP32-S3: revise no touch e digite o código da última página no Signy.",
     c6: "ESP32-C6: aprovar = segurar BOOT 2 s (ou o código no celular).",
@@ -299,7 +302,7 @@
   let boardSelection = 0;
   function setBoard(b) {
     const reference = b === "s3-touch";
-    const touch = reference || b === "jc3248w535c";
+    const touch = reference || b === "jc3248w535c" || b === "cyd";
     document.body.classList.toggle("s3-touch", touch);
     $("s3Compatibility").hidden = !reference;
     $("s3Guide").hidden = !touch;

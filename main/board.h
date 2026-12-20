@@ -2,7 +2,25 @@
 // Per-board geometry for the tile renderer.
 #include "sdkconfig.h"
 
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_BOARD_CYD_28
+#include "board_config.h"
+#define LCD_W 320
+#define LCD_H 240
+#define TPX 10
+#define BIGPX 20
+#define GW (LCD_W / TPX)
+#define TOUCH_FOOTER_HEIGHT 40
+#define GH ((LCD_H - TOUCH_FOOTER_HEIGHT) / TPX)
+#define LCD_ST7735 0
+#define BOARD_NAME "ESP32-2432S028R"
+#define IDLE_SPR_SC 2
+#define IDLE_SPR_X (LCD_W - 42)
+#define IDLE_SPR_Y 54
+#define SPLASH_SC 3
+#define SPLASH_Y 52
+#define CELEB_SC 2
+#define MASCOT_ANIM 0
+#elif CONFIG_PS_TOUCH_UI
 #include "board_config.h"
 #define LCD_W (PS_S3_LANDSCAPE ? 480 : 320)
 #define LCD_H (PS_S3_LANDSCAPE ? 320 : 480)
@@ -87,14 +105,18 @@
 #endif
 
 #define TW      (GW - 2)                 // text columns inside a box
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
 #define TOPM 0
 #else
 #define TOPM ((LCD_H - GH * TPX) / 2)
 #endif
 
 // QR geometry.
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_BOARD_CYD_28
+#define QR_PX 3
+#define QR_MAXVER 10
+#define QR_TSZ 0
+#elif CONFIG_PS_TOUCH_UI
 #define QR_PX 4
 #define QR_MAXVER 10
 #define QR_TSZ 0

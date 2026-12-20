@@ -40,16 +40,6 @@ static uint16_t s_tx_handle;
 static uint16_t s_mtu = 23;
 static uint8_t s_own_addr_type;
 static char s_name[32];
-
-#if CONFIG_PS_BOARD_S3_TOUCH
-typedef struct {
-    ui_link_t link;
-    bool show_passkey;
-    uint32_t passkey;
-} ble_ui_event_t;
-
-static QueueHandle_t s_ui_queue;
-static struct ble_npl_callout s_reconnect_security;
 static SemaphoreHandle_t s_tx_lock;
 static uint8_t *s_read_tx;
 static size_t s_read_len;
@@ -61,10 +51,24 @@ static void reset_read_mode(void) {
     xSemaphoreTake(s_tx_lock, portMAX_DELAY);
     s_read_mode = false;
     s_read_wait_worker = false;
-    memset(s_read_tx, 0, s_read_len);
+    if (s_read_tx) {
+        memset(s_read_tx, 0, s_read_len);
+        free(s_read_tx);
+        s_read_tx = NULL;
+    }
     s_read_len = 0;
     xSemaphoreGive(s_tx_lock);
 }
+
+#if CONFIG_PS_TOUCH_UI
+typedef struct {
+    ui_link_t link;
+    bool show_passkey;
+    uint32_t passkey;
+} ble_ui_event_t;
+
+static QueueHandle_t s_ui_queue;
+static struct ble_npl_callout s_reconnect_security;
 
 static void ble_ui_task(void *arg) {
     ble_ui_event_t event;
@@ -77,7 +81,7 @@ static void ble_ui_task(void *arg) {
 #endif
 
 static void show_link(ui_link_t link) {
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
     const ble_ui_event_t event = {.link = link};
     xQueueOverwrite(s_ui_queue, &event);
 #else
@@ -97,12 +101,10 @@ static void rx_reset(void) { s_hdr_len = 0; s_rx_len = 0; s_rx_expect = 0; c_hdr
 void ble_release_rx(void) {
     rx_reset();
     s_busy = 0;
-#if CONFIG_PS_BOARD_S3_TOUCH
     xSemaphoreTake(s_tx_lock, portMAX_DELAY);
     s_read_wait_worker = false;
     xSemaphoreGive(s_tx_lock);
     if (!ble_connected() && !ble_gap_adv_active()) advertise();
-#endif
 }
 
 int ble_connected(void) { return s_conn != BLE_HS_CONN_HANDLE_NONE; }
@@ -153,16 +155,15 @@ static void rx_feed(const uint8_t *d, size_t n) {
         memcpy(s_rx + s_rx_len, d, k); s_rx_len += k; d += k; n -= k;
         if (s_rx_len == s_rx_expect) {
             printf("[BLE] quadro completo (%u bytes)\n", (unsigned)s_rx_len);
-#if CONFIG_PS_BOARD_S3_TOUCH
             if (s_hdr[0] == CMD_READ_MODE && s_rx_len == 0) {
                 xSemaphoreTake(s_tx_lock, portMAX_DELAY);
-                s_read_mode = true;
+                s_read_mode = s_read_tx != NULL;
                 xSemaphoreGive(s_tx_lock);
-                printf("[BLE] transporte TX por leitura autenticada\n");
+                if (s_read_mode) printf("[BLE] transporte TX por leitura autenticada\n");
+                else send_error_now("transporte por leitura indisponivel");
                 rx_reset();
                 return;
             }
-#endif
             s_busy = 1;
             s_cb(s_hdr[0], s_rx, s_rx_len);
             return;  // extra bytes after a complete frame are dropped
@@ -180,11 +181,13 @@ static int chr_access(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt 
         return 0;
     }
     if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) {
-#if CONFIG_PS_BOARD_S3_TOUCH
         xSemaphoreTake(s_tx_lock, portMAX_DELAY);
         int rc = 0;
         if (!s_read_mode) {
-            rc = os_mbuf_append(ctxt->om, "PSREAD1", 7);
+            // Reserve only when an authenticated client probes the capability.
+            // Legacy clients and constrained boards retain the notify transport.
+            if (!s_read_tx) s_read_tx = malloc(READ_TX_CAP);
+            if (s_read_tx) rc = os_mbuf_append(ctxt->om, "PSREAD1", 7);
         } else if (!s_read_wait_worker) {
             // Return less than one ATT read response to avoid long-read offsets.
             size_t limit = s_mtu > 2 ? s_mtu - 2 : 20;
@@ -201,9 +204,6 @@ static int chr_access(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt 
         }
         xSemaphoreGive(s_tx_lock);
         return rc ? BLE_ATT_ERR_INSUFFICIENT_RES : 0;
-#else
-        return 0;
-#endif
     }
     return BLE_ATT_ERR_UNLIKELY;
 }
@@ -232,7 +232,6 @@ static const struct ble_gatt_svc_def s_svcs[] = {
 
 int ble_send(uint8_t cmd, const uint8_t *payload, size_t len) {
     uint8_t hdr[5] = {cmd, (uint8_t)len, (uint8_t)(len >> 8), (uint8_t)(len >> 16), (uint8_t)(len >> 24)};
-#if CONFIG_PS_BOARD_S3_TOUCH
     xSemaphoreTake(s_tx_lock, portMAX_DELAY);
     if (s_read_mode) {
         int rc = -1;
@@ -250,7 +249,6 @@ int ble_send(uint8_t cmd, const uint8_t *payload, size_t len) {
         return rc;
     }
     xSemaphoreGive(s_tx_lock);
-#endif
     size_t total = 5 + len, off = 0;
     while (off < total) {
         if (!ble_connected()) return -1;
@@ -295,7 +293,7 @@ static void request_security(uint16_t conn) {
     if (rc && rc != BLE_HS_EALREADY) printf("[BLE] inicio da seguranca: 0x%X\n", rc);
 }
 
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
 static bool has_saved_bond(uint16_t conn) {
     struct ble_gap_conn_desc desc;
     if (ble_gap_conn_find(conn, &desc) != 0) return false;
@@ -319,8 +317,8 @@ static int gap_event(struct ble_gap_event *ev, void *arg) {
             s_conn = ev->connect.conn_handle; s_mtu = 23; rx_reset();
             printf("[BLE] conectado\n");
             show_link(UI_CONNECTED);
-#if CONFIG_PS_BOARD_S3_TOUCH
             reset_read_mode();
+#if CONFIG_PS_TOUCH_UI
             // On reconnection, let Android finish GATT setup before requesting encryption.
             // RX still requires an encrypted, authenticated connection for every command.
             if (has_saved_bond(s_conn)) {
@@ -334,18 +332,14 @@ static int gap_event(struct ble_gap_event *ev, void *arg) {
         }
         break;
     case BLE_GAP_EVENT_DISCONNECT:
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
         ble_npl_callout_stop(&s_reconnect_security);
 #endif
         printf("[BLE] desconectado (motivo=0x%X)\n", ev->disconnect.reason);
         s_conn = BLE_HS_CONN_HANDLE_NONE; rx_reset();
-#if CONFIG_PS_BOARD_S3_TOUCH
         reset_read_mode();
-#endif
         show_link(UI_ADV);
-#if CONFIG_PS_BOARD_S3_TOUCH
         if (s_busy) break; // the previous worker must finish before another client connects
-#endif
         advertise();
         break;
     case BLE_GAP_EVENT_ADV_COMPLETE:
@@ -355,7 +349,7 @@ static int gap_event(struct ble_gap_event *ev, void *arg) {
         s_mtu = ev->mtu.value;
         break;
     case BLE_GAP_EVENT_SUBSCRIBE:
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
         if (ev->subscribe.attr_handle == s_tx_handle && ev->subscribe.cur_notify) {
             printf("[BLE] notificacoes ativas (%s)\n",
                    ev->subscribe.reason == BLE_GAP_SUBSCRIBE_REASON_RESTORE ? "restauradas" : "solicitadas");
@@ -369,7 +363,7 @@ static int gap_event(struct ble_gap_event *ev, void *arg) {
     case BLE_GAP_EVENT_ENC_CHANGE: {
         struct ble_gap_conn_desc d;
         if (ev->enc_change.status == 0 && ble_gap_conn_find(ev->enc_change.conn_handle, &d) == 0) {
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
             ble_npl_callout_stop(&s_reconnect_security);
 #endif
             printf("[BLE] canal cifrado (autenticado=%d, pareado=%d)\n",
@@ -389,7 +383,7 @@ static int gap_event(struct ble_gap_event *ev, void *arg) {
                 printf("[BLE] codigo de pareamento recusado pelo host (status=0x%X)\n", rc);
                 break;
             }
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
             printf("[BLE] codigo de pareamento solicitado na tela\n");
             const ble_ui_event_t event = {.show_passkey = true, .passkey = io.passkey};
             xQueueOverwrite(s_ui_queue, &event);
@@ -499,7 +493,7 @@ void ble_start(const char *name, ble_request_cb cb, ble_request_cb control_cb) {
     strncpy(s_name, name, sizeof(s_name) - 1);
     if (!s_rx) s_rx = malloc(PROTO_MAX_PAYLOAD);
     if (!s_rx) { printf("[BLE] ERRO: sem memoria para o buffer\n"); return; }
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
     // Keep LCD transfers off the NimBLE host while Android negotiates security.
     if (!s_ui_queue) {
         s_ui_queue = xQueueCreate(1, sizeof(ble_ui_event_t));
@@ -511,16 +505,15 @@ void ble_start(const char *name, ble_request_cb cb, ble_request_cb control_cb) {
             return;
         }
     }
+#endif
     if (!s_tx_lock) s_tx_lock = xSemaphoreCreateMutex();
-    if (!s_read_tx) s_read_tx = malloc(READ_TX_CAP);
-    if (!s_tx_lock || !s_read_tx) {
+    if (!s_tx_lock) {
         printf("[BLE] ERRO: sem memoria para transporte TX\n");
         return;
     }
-#endif
     esp_err_t e = nimble_port_init();
     if (e != ESP_OK) { printf("[BLE] ERRO ao iniciar o Bluetooth: %s\n", esp_err_to_name(e)); return; }
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
     ble_npl_callout_init(&s_reconnect_security, nimble_port_get_dflt_eventq(), reconnect_security, NULL);
 #endif
     ble_hs_cfg.sync_cb = on_sync;

@@ -1,13 +1,13 @@
 {
   "name": "PokeSigner (LilyGO T-Display ESP32)",
-  "version": "0.9.0",
+  "version": "0.9.8",
   "new_install_prompt_erase": true,
   "builds": [
     {
       "chipFamily": "ESP32",
       "parts": [
         {
-          "path": "pokesigner-bip84-label.bin",
+          "path": "pokesigner-0.9.8.bin",
           "offset": 0
         }
       ]

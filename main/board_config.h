@@ -1,6 +1,27 @@
 #pragma once
 
-#if CONFIG_PS_S3_JC3248W535C
+#if CONFIG_PS_BOARD_CYD_28
+// ESP32-2432S028R with resistive XPT2046. LCD and microSD have separate hardware SPI buses.
+#define PS_S3_LANDSCAPE 1
+#define PS_S3_LCD_MOSI 13
+#define PS_S3_LCD_SCLK 14
+#define PS_S3_LCD_CS 15
+#define PS_S3_LCD_DC 2
+#define PS_S3_LCD_RST -1
+#define PS_S3_LCD_BL 21
+#define PS_S3_LCD_HZ 20000000
+#define PS_S3_LCD_BGR 1
+#define PS_S3_LCD_INVERT 0
+#define PS_CYD_TOUCH_CLK 25
+#define PS_CYD_TOUCH_MOSI 32
+#define PS_CYD_TOUCH_MISO 39
+#define PS_CYD_TOUCH_CS 33
+#define PS_CYD_TOUCH_IRQ 36
+#define PS_S3_SD_MOSI 23
+#define PS_S3_SD_MISO 19
+#define PS_S3_SD_SCLK 18
+#define PS_S3_SD_CS 5
+#elif CONFIG_PS_S3_JC3248W535C
 #define PS_S3_LANDSCAPE 1
 #define PS_S3_NATIVE_WIDTH 320
 #define PS_S3_NATIVE_HEIGHT 480

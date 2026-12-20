@@ -1,5 +1,5 @@
 #include "psbt_sd.h"
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
 #include "board_config.h"
 #include "ble.h"
 #include "bs_encode.h"

@@ -13,7 +13,7 @@
 #define CMD_CANCEL     0x05
 #define CMD_NEXT       0x06   // next review page
 #define CMD_PREV       0x07   // previous review page
-#define CMD_READ_MODE  0x08   // opt into authenticated TX reads (S3)
+#define CMD_READ_MODE  0x08   // opt into authenticated TX reads
 
 #define RSP_INFO       0x81   // JSON
 #define RSP_SIGNED     0x82   // raw signed PSBT
@@ -21,7 +21,7 @@
 #define RSP_STATUS     0x90   // text, informative (e.g. waiting for button)
 #define RSP_ERROR      0xFF   // text
 
-#if CONFIG_IDF_TARGET_ESP32C3
+#if CONFIG_IDF_TARGET_ESP32C3 || CONFIG_PS_BOARD_CYD_28
 #define PROTO_MAX_PAYLOAD (16 * 1024)   // C3 has less RAM; still ~50 inputs
 #else
 #define PROTO_MAX_PAYLOAD (32 * 1024)

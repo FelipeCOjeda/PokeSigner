@@ -37,7 +37,7 @@ typedef struct {
 #if CONFIG_PS_DISPLAY_ST7789
 void disp_sprite(const grid_t *frame, const char *const rows[16], int box_x, int box_y, int box_w, int box_h,
                  int dx, int dy, int scale, int sparkle, int bg_pal);
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
 void disp_signy_react(bool happy);
 #endif
 int  disp_init(uint8_t orientation);
@@ -48,7 +48,7 @@ void disp_qr(const uint8_t *qr, int qx, int qy, int px, int tx, int ty, int tsz,
 #else
 static inline void disp_qr(const uint8_t *q, int a, int b, int c, int d, int e, int f, const char *const *l, int n)
 { (void)q; (void)a; (void)b; (void)c; (void)d; (void)e; (void)f; (void)l; (void)n; }
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
 static inline void disp_signy_react(bool happy) { (void)happy; }
 #endif
 static inline int  disp_init(uint8_t o) { (void)o; return -1; }

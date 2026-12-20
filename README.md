@@ -2,6 +2,8 @@
 
 **ESP32-S3 touch de 3,5″.** Consulte o [guia do perfil de referência](README-S3.md) para pinagem, build e uso do instalador.
 
+**ESP32 touch de 2,8″ (CYD).** Consulte o [guia ESP32-2432S028R](README-CYD.md) para pinagem, calibração e compilação.
+
 ### Versão do firmware
 
 A cada atualização publicada do firmware, aumente `PROJECT_VER` em `CMakeLists.txt` antes de compilar. Use a mesma versão nos manifestos dos perfis recompilados em `docs/firmware` e `installer/firmware`. Use o número da versão no nome do novo binário, atualize os dois arquivos `sw.js` e confira a versão exibida na tela inicial, no log de boot e ao selecionar a placa no instalador.
@@ -100,8 +102,10 @@ idf.py -p /dev/ttyACM0 flash monitor
 Ou gravar a imagem pronta (pasta `installer/firmware/<placa>/`):
 
 ```bash
-python -m esptool --chip esp32c6 write_flash 0x0 installer/firmware/c6/pokesigner-esp32c6.bin
-python -m esptool --chip esp32c3 write_flash 0x0 installer/firmware/c3/pokesigner-esp32c3.bin
+python -m esptool --chip esp32c6 write_flash 0x0 installer/firmware/c6/pokesigner-0.9.8.bin
+python -m esptool --chip esp32c3 write_flash 0x0 installer/firmware/c3/pokesigner-0.9.8.bin
+python -m esptool --chip esp32 write_flash 0x0 installer/firmware/tdisplay/pokesigner-0.9.8.bin
+python -m esptool --chip esp32 write_flash 0x0 installer/firmware/cyd/pokesigner-0.9.8.bin
 ```
 
 ## Primeiro uso

@@ -1,13 +1,13 @@
 {
   "name": "PokeSigner (ESP32-C6)",
-  "version": "0.9.0",
+  "version": "0.9.8",
   "new_install_prompt_erase": true,
   "builds": [
     {
       "chipFamily": "ESP32-C6",
       "parts": [
         {
-          "path": "pokesigner-bip84-label.bin",
+          "path": "pokesigner-0.9.8.bin",
           "offset": 0
         }
       ]

@@ -24,7 +24,7 @@
 #include "bs_crypto.h"
 #endif
 #define PANEL_BL PS_S3_LCD_BL
-#elif CONFIG_PS_BOARD_S3_TOUCH
+#elif CONFIG_PS_TOUCH_UI
 #define PANEL_MOSI PS_S3_LCD_MOSI
 #define PANEL_SCLK PS_S3_LCD_SCLK
 #define PANEL_CS PS_S3_LCD_CS
@@ -41,14 +41,14 @@
 #define PANEL_BL CONFIG_PS_LCD_BL
 #define PANEL_HZ ((LCD_ST7735 ? 27 : 40) * 1000000)
 #endif
-#define RAW_DCS (LCD_ST7735 || (CONFIG_PS_BOARD_S3_TOUCH && !CONFIG_PS_S3_JC3248W535C))
+#define RAW_DCS (LCD_ST7735 || (CONFIG_PS_TOUCH_UI && !CONFIG_PS_S3_JC3248W535C))
 
-#if (CONFIG_PS_BOARD_S3_TOUCH && PS_S3_LCD_BGR) || (!CONFIG_PS_BOARD_S3_TOUCH && CONFIG_PS_LCD_BGR)
+#if (CONFIG_PS_TOUCH_UI && PS_S3_LCD_BGR) || (!CONFIG_PS_TOUCH_UI && CONFIG_PS_LCD_BGR)
 #define BGR_BIT 0x08
 #else
 #define BGR_BIT 0x00
 #endif
-#if (CONFIG_PS_BOARD_S3_TOUCH && PS_S3_LCD_INVERT) || (!CONFIG_PS_BOARD_S3_TOUCH && CONFIG_PS_LCD_INVERT)
+#if (CONFIG_PS_TOUCH_UI && PS_S3_LCD_INVERT) || (!CONFIG_PS_TOUCH_UI && CONFIG_PS_LCD_INVERT)
 #define INV_CMD 0x21
 #else
 #define INV_CMD 0x20
@@ -217,7 +217,7 @@ static void put_tile(uint16_t *b, int x, unsigned char c, int sz, uint16_t fg, u
     }
 }
 
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
 #include "esp_timer.h"
 #include "mascot.h"
 
@@ -250,10 +250,11 @@ static void touch_footer(void) {
             }
         }
         if (y == H - 2 * ROWPX) {
+            const int glyph = ROWPX >= 14 ? 12 : ROWPX - 2;
             for (int z = 0; z < 3; z++) {
-                int x = ((2 * z + 1) * W / 3 - (int)strlen(labels[z]) * 12) / 2;
+                int x = ((2 * z + 1) * W / 3 - (int)strlen(labels[z]) * glyph) / 2;
                 for (int i = 0; labels[z][i]; i++)
-                    put_tile(b + 2 * W, x + i * 12, labels[z][i], 12, fg, bg, 0, 12);
+                    put_tile(b + 2 * W, x + i * glyph, labels[z][i], glyph, fg, bg, 0, glyph);
             }
         }
         push(y, ROWPX);
@@ -321,7 +322,7 @@ static void disp_grid_frame(const grid_t *g, const grid_sprite_t *sprite) {
         }
         if (big) r++;
     }
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
     touch_footer();
 #else
     fill_margin(TOPM + GH * ROWPX, H - TOPM - GH * ROWPX);
@@ -343,7 +344,7 @@ void disp_qr(const uint8_t *qr, int qx, int qy, int px, int tx, int ty, int tsz,
     int n = qrcodegen_getSize(qr);
     const uint16_t wht = 0xFFFF, blk = 0x0000, ink = sw(PAL[P_INK]);
     xSemaphoreTake(s_lock, portMAX_DELAY);
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
     const int image_height = H - TOUCH_FOOTER_HEIGHT;
 #else
     const int image_height = H;
@@ -368,7 +369,7 @@ void disp_qr(const uint8_t *qr, int qx, int qy, int px, int tx, int ty, int tsz,
         }
         push(y0, h);
     }
-#if CONFIG_PS_BOARD_S3_TOUCH
+#if CONFIG_PS_TOUCH_UI
     touch_footer();
 #endif
     xSemaphoreTake(s_done, portMAX_DELAY);
@@ -465,7 +466,7 @@ void disp_set_orientation(uint8_t o) {
     o &= 3;
 #if CONFIG_PS_S3_JC3248W535C
     (void)o;
-#elif CONFIG_PS_BOARD_S3_TOUCH
+#elif CONFIG_PS_TOUCH_UI
     // Fixed at build time so the pixel geometry and touch always agree.
     const uint8_t m = (PS_S3_LANDSCAPE ? 0x60 : 0x00) | BGR_BIT;
     xSemaphoreTake(s_done, portMAX_DELAY);
@@ -523,8 +524,8 @@ static void st7735_init(void) {
 }
 #endif
 
-#if CONFIG_PS_BOARD_S3_TOUCH && !CONFIG_PS_S3_JC3248W535C
-static void st7796_init(void) {
+#if CONFIG_PS_TOUCH_UI && !CONFIG_PS_S3_JC3248W535C
+static void touch_lcd_init(void) {
     if (PANEL_RST >= 0) {
         gpio_set_level(PANEL_RST, 0);
         vTaskDelay(pdMS_TO_TICKS(20));
@@ -533,6 +534,15 @@ static void st7796_init(void) {
     }
     tx(0x01, NULL, 0);
     vTaskDelay(pdMS_TO_TICKS(150));
+#if CONFIG_PS_BOARD_CYD_28
+    // ILI9341 power and frame controls.
+    tx(0xc0, (const uint8_t[]){0x23}, 1);
+    tx(0xc1, (const uint8_t[]){0x10}, 1);
+    tx(0xc5, (const uint8_t[]){0x3e, 0x28}, 2);
+    tx(0xc7, (const uint8_t[]){0x86}, 1);
+    tx(0xb1, (const uint8_t[]){0x00, 0x18}, 2);
+    tx(0xb6, (const uint8_t[]){0x08, 0x82, 0x27}, 3);
+#endif
     tx(0x11, NULL, 0);
     vTaskDelay(pdMS_TO_TICKS(120));
     tx(0x3a, (const uint8_t[]){0x55}, 1);
@@ -603,8 +613,8 @@ int disp_init(uint8_t orientation) {
         gpio_config_t rst = {.pin_bit_mask = 1ULL << (PANEL_RST & 63), .mode = GPIO_MODE_OUTPUT};
         gpio_config(&rst);
     }
-#if CONFIG_PS_BOARD_S3_TOUCH
-    st7796_init();
+#if CONFIG_PS_TOUCH_UI
+    touch_lcd_init();
 #else
     st7735_init();
 #endif

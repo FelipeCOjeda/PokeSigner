@@ -35,7 +35,7 @@ static ble_request_cb s_cb, s_ctrl_cb;
 // small separate assembler for control frames that arrive while a request is busy
 static uint8_t c_hdr[5], c_buf[16];
 static size_t c_hdr_len, c_len, c_expect;
-static uint16_t s_conn = BLE_HS_CONN_HANDLE_NONE;
+static volatile uint16_t s_conn = BLE_HS_CONN_HANDLE_NONE;
 static uint16_t s_tx_handle;
 static uint16_t s_mtu = 23;
 static uint8_t s_own_addr_type;
@@ -60,7 +60,6 @@ static void reset_read_mode(void) {
     xSemaphoreGive(s_tx_lock);
 }
 
-#if CONFIG_PS_TOUCH_UI
 typedef struct {
     ui_link_t link;
     bool show_passkey;
@@ -69,6 +68,8 @@ typedef struct {
 
 static QueueHandle_t s_ui_queue;
 static struct ble_npl_callout s_reconnect_security;
+static volatile bool s_forgetting;
+static volatile bool s_synced;
 
 static void ble_ui_task(void *arg) {
     ble_ui_event_t event;
@@ -78,15 +79,9 @@ static void ble_ui_task(void *arg) {
         else ui_idle(event.link);
     }
 }
-#endif
-
 static void show_link(ui_link_t link) {
-#if CONFIG_PS_TOUCH_UI
     const ble_ui_event_t event = {.link = link};
     xQueueOverwrite(s_ui_queue, &event);
-#else
-    ui_idle(link);
-#endif
 }
 
 static uint8_t *s_rx;   // PROTO_MAX_PAYLOAD bytes, on the heap (classic ESP32 has little static DRAM)
@@ -283,9 +278,23 @@ int ble_set_tx_power(int idx) {
     return DBM[idx];
 }
 
-void ble_forget_bonds(void) {
-    ble_store_clear();
-    if (ble_connected()) ble_gap_terminate(s_conn, BLE_ERR_REM_USER_CONN_TERM);
+int ble_forget_bonds(void) {
+    if (!s_synced) return BLE_HS_ENOTSYNCED;
+    s_forgetting = true;
+    if (ble_gap_adv_active()) ble_gap_adv_stop();
+    if (ble_connected()) {
+        ble_gap_terminate(s_conn, BLE_ERR_REM_USER_CONN_TERM);
+        for (int i = 0; i < 100 && ble_connected(); i++) vTaskDelay(pdMS_TO_TICKS(20));
+    }
+    int rc = ble_connected() ? BLE_HS_EBUSY : ble_store_clear();
+    ble_addr_t peers[CONFIG_BT_NIMBLE_MAX_BONDS];
+    int count = 0;
+    if (!rc) rc = ble_store_util_bonded_peers(peers, &count, CONFIG_BT_NIMBLE_MAX_BONDS);
+    if (!rc && count) rc = BLE_HS_EBUSY;
+    printf("[BLE] apagar pareamentos: status=0x%X, restantes=%d\n", rc, count);
+    s_forgetting = false;
+    if (!ble_connected() && !s_busy) advertise();
+    return rc;
 }
 
 static void request_security(uint16_t conn) {
@@ -293,7 +302,6 @@ static void request_security(uint16_t conn) {
     if (rc && rc != BLE_HS_EALREADY) printf("[BLE] inicio da seguranca: 0x%X\n", rc);
 }
 
-#if CONFIG_PS_TOUCH_UI
 static bool has_saved_bond(uint16_t conn) {
     struct ble_gap_conn_desc desc;
     if (ble_gap_conn_find(conn, &desc) != 0) return false;
@@ -308,7 +316,6 @@ static void reconnect_security(struct ble_npl_event *event) {
         request_security(s_conn);
     }
 }
-#endif
 
 static int gap_event(struct ble_gap_event *ev, void *arg) {
     switch (ev->type) {
@@ -318,13 +325,20 @@ static int gap_event(struct ble_gap_event *ev, void *arg) {
             printf("[BLE] conectado\n");
             show_link(UI_CONNECTED);
             reset_read_mode();
-#if CONFIG_PS_TOUCH_UI
+            if (s_forgetting) {
+                ble_gap_terminate(s_conn, BLE_ERR_REM_USER_CONN_TERM);
+                break;
+            }
             // On reconnection, let Android finish GATT setup before requesting encryption.
             // RX still requires an encrypted, authenticated connection for every command.
             if (has_saved_bond(s_conn)) {
                 printf("[BLE] reconexao: aguardando notificacoes\n");
                 if (ble_npl_callout_reset(&s_reconnect_security, ble_npl_time_ms_to_ticks32(8000)) == 0) break;
             }
+#if !CONFIG_PS_TOUCH_UI
+            // Give the central a chance to initiate its first bond itself.
+            // The peripheral still requests security if the central does not.
+            if (ble_npl_callout_reset(&s_reconnect_security, ble_npl_time_ms_to_ticks32(1000)) == 0) break;
 #endif
             request_security(s_conn);
         } else {
@@ -332,9 +346,7 @@ static int gap_event(struct ble_gap_event *ev, void *arg) {
         }
         break;
     case BLE_GAP_EVENT_DISCONNECT:
-#if CONFIG_PS_TOUCH_UI
         ble_npl_callout_stop(&s_reconnect_security);
-#endif
         printf("[BLE] desconectado (motivo=0x%X)\n", ev->disconnect.reason);
         s_conn = BLE_HS_CONN_HANDLE_NONE; rx_reset();
         reset_read_mode();
@@ -349,7 +361,6 @@ static int gap_event(struct ble_gap_event *ev, void *arg) {
         s_mtu = ev->mtu.value;
         break;
     case BLE_GAP_EVENT_SUBSCRIBE:
-#if CONFIG_PS_TOUCH_UI
         if (ev->subscribe.attr_handle == s_tx_handle && ev->subscribe.cur_notify) {
             printf("[BLE] notificacoes ativas (%s)\n",
                    ev->subscribe.reason == BLE_GAP_SUBSCRIBE_REASON_RESTORE ? "restauradas" : "solicitadas");
@@ -358,14 +369,11 @@ static int gap_event(struct ble_gap_event *ev, void *arg) {
                 ble_npl_callout_reset(&s_reconnect_security, ble_npl_time_ms_to_ticks32(100));
             }
         }
-#endif
         break;
     case BLE_GAP_EVENT_ENC_CHANGE: {
         struct ble_gap_conn_desc d;
         if (ev->enc_change.status == 0 && ble_gap_conn_find(ev->enc_change.conn_handle, &d) == 0) {
-#if CONFIG_PS_TOUCH_UI
             ble_npl_callout_stop(&s_reconnect_security);
-#endif
             printf("[BLE] canal cifrado (autenticado=%d, pareado=%d)\n",
                    d.sec_state.authenticated, d.sec_state.bonded);
             show_link(d.sec_state.authenticated ? UI_SECURE : UI_CONNECTED);
@@ -383,22 +391,20 @@ static int gap_event(struct ble_gap_event *ev, void *arg) {
                 printf("[BLE] codigo de pareamento recusado pelo host (status=0x%X)\n", rc);
                 break;
             }
-#if CONFIG_PS_TOUCH_UI
             printf("[BLE] codigo de pareamento solicitado na tela\n");
             const ble_ui_event_t event = {.show_passkey = true, .passkey = io.passkey};
             xQueueOverwrite(s_ui_queue, &event);
-#else
-            printf("\n*** PAREAMENTO BLE: digite no celular o codigo %06" PRIu32 " ***\n\n", io.passkey);
-            ui_passkey(io.passkey);
-#endif
+            if (!ui_has_display()) printf("[BLE] codigo %06" PRIu32 "\n", io.passkey);
         } else {
             printf("[BLE] acao de pareamento inesperada (%u)\n", ev->passkey.params.action);
         }
         break;
     case BLE_GAP_EVENT_REPEAT_PAIRING: {
         struct ble_gap_conn_desc d;
-        if (ble_gap_conn_find(ev->repeat_pairing.conn_handle, &d) == 0) ble_store_util_delete_peer(&d.peer_id_addr);
-        return BLE_GAP_REPEAT_PAIRING_RETRY;
+        int rc = ble_gap_conn_find(ev->repeat_pairing.conn_handle, &d);
+        if (!rc) rc = ble_store_util_delete_peer(&d.peer_id_addr);
+        printf("[BLE] renovar pareamento anterior: status=0x%X\n", rc);
+        return rc ? BLE_GAP_REPEAT_PAIRING_IGNORE : BLE_GAP_REPEAT_PAIRING_RETRY;
     }
     default:
         break;
@@ -407,6 +413,7 @@ static int gap_event(struct ble_gap_event *ev, void *arg) {
 }
 
 static void advertise(void) {
+    if (!s_synced || s_forgetting) return;
     struct ble_hs_adv_fields f = {0}, rsp = {0};
     f.flags = BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP;
     f.uuids128 = (ble_uuid128_t *)&SVC_UUID; f.num_uuids128 = 1; f.uuids128_is_complete = 1;
@@ -474,6 +481,7 @@ void ble_print_addr(void) {
 }
 
 static void on_sync(void) {
+    s_synced = true;
     ble_hs_util_ensure_addr(0);
     ble_hs_id_infer_auto(0, &s_own_addr_type);
     ble_print_addr();
@@ -481,7 +489,10 @@ static void on_sync(void) {
     printf("[BLE] anunciando como \"%s\"\n", s_name);
 }
 
-static void on_reset(int reason) { printf("[BLE] ERRO: reset do host BLE (%d)\n", reason); }
+static void on_reset(int reason) {
+    s_synced = false;
+    printf("[BLE] ERRO: reset do host BLE (%d)\n", reason);
+}
 
 static void host_task(void *arg) {
     nimble_port_run();
@@ -493,7 +504,6 @@ void ble_start(const char *name, ble_request_cb cb, ble_request_cb control_cb) {
     strncpy(s_name, name, sizeof(s_name) - 1);
     if (!s_rx) s_rx = malloc(PROTO_MAX_PAYLOAD);
     if (!s_rx) { printf("[BLE] ERRO: sem memoria para o buffer\n"); return; }
-#if CONFIG_PS_TOUCH_UI
     // Keep LCD transfers off the NimBLE host while Android negotiates security.
     if (!s_ui_queue) {
         s_ui_queue = xQueueCreate(1, sizeof(ble_ui_event_t));
@@ -505,7 +515,6 @@ void ble_start(const char *name, ble_request_cb cb, ble_request_cb control_cb) {
             return;
         }
     }
-#endif
     if (!s_tx_lock) s_tx_lock = xSemaphoreCreateMutex();
     if (!s_tx_lock) {
         printf("[BLE] ERRO: sem memoria para transporte TX\n");
@@ -513,9 +522,7 @@ void ble_start(const char *name, ble_request_cb cb, ble_request_cb control_cb) {
     }
     esp_err_t e = nimble_port_init();
     if (e != ESP_OK) { printf("[BLE] ERRO ao iniciar o Bluetooth: %s\n", esp_err_to_name(e)); return; }
-#if CONFIG_PS_TOUCH_UI
     ble_npl_callout_init(&s_reconnect_security, nimble_port_get_dflt_eventq(), reconnect_security, NULL);
-#endif
     ble_hs_cfg.sync_cb = on_sync;
     ble_hs_cfg.reset_cb = on_reset;
     ble_hs_cfg.store_status_cb = ble_store_util_status_rr;

@@ -1219,8 +1219,8 @@ static void console_task(void *arg) {
         } else if (!strcmp(line, "scan")) {
             ble_scan_test();
         } else if (!strcmp(line, "unpair")) {
-            ble_forget_bonds();
-            printf("Pareamentos BLE apagados.\n");
+            if (ble_forget_bonds() == 0) printf("Pareamentos BLE apagados.\n");
+            else printf("Falha ao apagar pareamentos BLE. Confira o status ou religue o Bluetooth.\n");
         } else if (!strcmp(line, "wipe")) {
             printf("APAGAR SEED E PAREAMENTOS? Segure BOOT por 5s para confirmar.\n");
             ui_msg("APAGAR TUDO?", "segure BOOT 5s", "para confirmar", C_RED);

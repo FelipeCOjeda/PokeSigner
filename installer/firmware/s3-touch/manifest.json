@@ -1,6 +1,6 @@
 {
-  "name": "PokeSigner (ESP32-S3 touch, perfil de referÃƒÂªncia)",
-  "version": "0.9.9",
+  "name": "PokeSigner (ESP32-S3 touch, perfil de referÃƒÆ’Ã‚Âªncia)",
+  "version": "0.9.10",
   "new_install_prompt_erase": false,
   "new_install_improv_wait_time": 0,
   "builds": [
@@ -16,7 +16,7 @@
           "offset": 32768
         },
         {
-          "path": "pokesigner-0.9.9.bin",
+          "path": "pokesigner-0.9.10.bin",
           "offset": 65536
         }
       ]

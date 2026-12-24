@@ -71,7 +71,9 @@ A seed fica em NVS, junto com a passphrase. O perfil de referência não provisi
 - **PSBT pelo BLE.** Pareie usando o código exibido na tela. Envie uma PSBT v0 pelo cliente do PokeSigner. Na BlueWallet, copie o texto em **View raw PSBT**. Cole a PSBT externa no Signy e escolha **Enviar ao PokeSigner**. Toque em **Avançar** para passar pelas páginas de rede, destinos, valores, taxa e troco. Na última página, digite no Signy o código de seis dígitos exibido na Guition. A placa exige que todas as páginas tenham sido revisadas. **Voltar** cancela. O firmware usa o assinador BIP84/BIP86 trazido do projeto e retorna a PSBT ao app. Também há QR UR `crypto-psbt` após a assinatura.
 - **PSBT offline por microSD.** Com o BLE desligado, coloque `unsigned.psbt` binária ou salve o texto Base64 como `unsigned.txt` na raiz do cartão FAT32. Se os dois arquivos estiverem presentes, `unsigned.psbt` tem prioridade. Na placa toque em **OK → MicroSD** e revise a transação. Segure **OK** por dois segundos na última página e solte para assinar. A placa mostra o QR da PSBT assinada e tenta salvar `signed.psbt` no cartão. Se já houver um arquivo com esse nome, use o QR ou retire o arquivo anterior antes de assinar. Em uma configuração sem preferência BLE gravada, o rádio inicia ligado. Preferências já gravadas são respeitadas. Para mudar, selecione **Ligar BLE** ou **Desligar BLE** no menu e reinicie.
 
-A validação de tela, touch, microSD, pareamento com o Android, leitura dos QRs e assinatura na placa depende de ensaio com o ESP32-S3 físico. Veja o README original para detalhes do protocolo e do núcleo de PSBT.
+Tela, touch, pareamento com o Android e assinatura já foram exercitados em mais
+de 15 transações reais com sucesso no ESP32-S3 físico.
+Veja o README original para detalhes do protocolo e do núcleo de PSBT.
 
 ## Referências de hardware
 

@@ -224,3 +224,5 @@ cd host_test && pip install embit && ./build.sh && python3 test.py && python3 fu
   Em modo *Release* isso é **irreversível** e queima eFuses; teste antes em modo *Development*.
 - ESP32 não tem secure element; ataques de fault injection em chips ESP32 já foram publicados.
 - Use para estudo e valores pequenos.
+
+Licença: [MIT](LICENSE).

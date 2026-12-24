@@ -1339,7 +1339,11 @@ static void device_menu(void) {
             }
             continue;
         }
-        if (r == (CONFIG_PS_TOUCH_UI ? 3 : 2)) { change_pin(); continue; }
+#if CONFIG_PS_TOUCH_UI
+        if (r == 3) { change_pin(); continue; }
+#else
+        if (r == 2) { change_pin(); continue; }
+#endif
         break;
     }
     ui_set_modal(0);

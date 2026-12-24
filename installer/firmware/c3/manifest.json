@@ -1,13 +1,13 @@
 {
   "name": "PokeSigner (ESP32-C3)",
-  "version": "0.9.10",
+  "version": "0.9.11",
   "new_install_prompt_erase": true,
   "builds": [
     {
       "chipFamily": "ESP32-C3",
       "parts": [
         {
-          "path": "pokesigner-0.9.10.bin",
+          "path": "pokesigner-0.9.11.bin",
           "offset": 0
         }
       ]

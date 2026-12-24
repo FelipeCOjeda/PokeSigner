@@ -102,10 +102,10 @@ idf.py -p /dev/ttyACM0 flash monitor
 Ou gravar a imagem pronta (pasta `installer/firmware/<placa>/`):
 
 ```bash
-python -m esptool --chip esp32c6 write_flash 0x0 installer/firmware/c6/pokesigner-0.9.10.bin
-python -m esptool --chip esp32c3 write_flash 0x0 installer/firmware/c3/pokesigner-0.9.10.bin
-python -m esptool --chip esp32 write_flash 0x0 installer/firmware/tdisplay/pokesigner-0.9.10.bin
-python -m esptool --chip esp32 write_flash 0x0 installer/firmware/cyd/pokesigner-0.9.10.bin
+python -m esptool --chip esp32c6 write_flash 0x0 installer/firmware/c6/pokesigner-0.9.11.bin
+python -m esptool --chip esp32c3 write_flash 0x0 installer/firmware/c3/pokesigner-0.9.11.bin
+python -m esptool --chip esp32 write_flash 0x0 installer/firmware/tdisplay/pokesigner-0.9.11.bin
+python -m esptool --chip esp32 write_flash 0x0 installer/firmware/cyd/pokesigner-0.9.11.bin
 ```
 
 ## Primeiro uso

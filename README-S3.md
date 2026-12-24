@@ -61,9 +61,10 @@ Na configuração inicial, toque em **Resgatar carteira**. O firmware aceita bac
 1. Escolha **Dados** ou **Moeda**. Registre de 3 a 48 jogadas de d6 ou de 12 a 144 lançamentos de moeda. O firmware mistura o tipo, a contagem e os resultados com uma coleta independente do RNG do ESP32-S3 via SHA-256.
 2. Anote as 24 palavras BIP39 em ordem. São doze palavras por tela. Use **Avançar** e responda às quatro posições sorteadas.
 3. Escolha **Nenhuma** ou **Personalizada**. A opção personalizada aceita os caracteres ASCII oferecidos pelo teclado e pede a digitação completa novamente.
-4. O perfil S3 grava a carteira somente depois dessas etapas. O BLE é iniciado depois da geração, da verificação e da derivação. Toque em **OK** na tela inicial para abrir o menu. O menu permite desligar ou religar o BLE com reinício.
+4. Defina um PIN de 6 dígitos e confirme. Ele será pedido a cada inicialização antes de derivar e expor a carteira.
+5. O perfil S3 grava a carteira somente depois dessas etapas. O BLE é iniciado depois da geração, da verificação e da derivação. Toque em **OK** na tela inicial para abrir o menu. O menu permite desligar ou religar o BLE com reinício.
 
-A seed fica em NVS, junto com a passphrase. O perfil de referência não provisiona criptografia de flash/NVS, secure boot ou PIN. Trate o firmware como protótipo e use uma seed descartável. O S3 tem um namespace separado dos perfis anteriores.
+A seed fica em NVS, junto com a passphrase. O acesso à carteira derivada exige um PIN de 6 dígitos digitado na tela. O perfil de referência não provisiona criptografia de flash/NVS nem secure boot. Trate o firmware como protótipo e use uma seed descartável. O S3 tem um namespace separado dos perfis anteriores.
 
 ## Watch-only e PSBT
 

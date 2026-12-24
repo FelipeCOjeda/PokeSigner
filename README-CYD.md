@@ -6,8 +6,9 @@ Perfil de referência para a placa amarela de 2,8″ com ESP32 clássico, LCD IL
 
 1. No [instalador](https://felipecojeda.github.io/PokeSigner/), selecione **ESP32 touch 2,8″ - CYD**, modelo **ESP32-2432S028R**.
 2. Na primeira inicialização, use a caneta ou toque firme no sinal de mais vermelho de cada um dos quatro cantos. A calibração é registrada na NVS. Se os pontos não forem coerentes, a calibração repete os quatro alvos.
-3. Crie uma carteira ou restaure seu backup na própria tela. Para BLE, use o Signy 0.1.1 ou posterior. Leia o código da última página de revisão e digite-o no Signy para aprovar.
-4. Para uso offline, desligue o BLE pelo menu antes de importar `unsigned.psbt` ou `unsigned.txt` no microSD. Revise e mantenha OK pressionado por dois segundos. Obtenha `signed.psbt` no cartão ou leia o QR.
+3. Crie uma carteira ou restaure seu backup na própria tela. Defina um PIN de 6 dígitos e confirme.
+4. Para BLE, use o Signy 0.1.1 ou posterior. Leia o código da última página de revisão e digite-o no Signy para aprovar.
+5. Para uso offline, desligue o BLE pelo menu antes de importar `unsigned.psbt` ou `unsigned.txt` no microSD. Revise e mantenha OK pressionado por dois segundos. Obtenha `signed.psbt` no cartão ou leia o QR.
 
 O limite de PSBT de entrada é 16 KiB, para acomodar a RAM do ESP32 sem PSRAM.
 O firmware já assinou mais de 15 transações reais com sucesso em placa CYD;

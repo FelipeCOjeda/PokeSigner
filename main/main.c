@@ -219,6 +219,163 @@ static void seed_erase(void) {
     if (nvs_open(NVS_NS, NVS_READWRITE, &h) == ESP_OK) { nvs_erase_all(h); nvs_commit(h); nvs_close(h); }
 }
 
+/* ------------------------------------------------------------ device PIN */
+
+#define PIN_LEN         6
+#define PIN_MAX_TRIES   5
+
+typedef struct { uint8_t salt[16]; uint8_t hash[32]; } pin_store_t;
+
+static int pin_load(pin_store_t *p) {
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READONLY, &h) != ESP_OK) return -1;
+    size_t sl = sizeof(p->salt), hl = sizeof(p->hash);
+    esp_err_t e1 = nvs_get_blob(h, "pin_salt", p->salt, &sl);
+    esp_err_t e2 = nvs_get_blob(h, "pin_hash", p->hash, &hl);
+    nvs_close(h);
+    if (e1 == ESP_ERR_NVS_NOT_FOUND && e2 == ESP_ERR_NVS_NOT_FOUND) return -1;
+    if (e1 != ESP_OK || e2 != ESP_OK || sl != sizeof(p->salt) || hl != sizeof(p->hash)) {
+        bs_wipe(p, sizeof(*p));
+        return -2;
+    }
+    return 0;
+}
+
+static int pin_save(const char *pin) {
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK) return -1;
+    uint8_t salt[16], hash[32], mix[16 + PIN_LEN];
+    esp_fill_random(salt, sizeof(salt));
+    memcpy(mix, salt, sizeof(salt));
+    memcpy(mix + sizeof(salt), pin, PIN_LEN);
+    bs_sha256(mix, sizeof(mix), hash);
+    bs_wipe(mix, sizeof(mix));
+    esp_err_t e = nvs_set_blob(h, "pin_salt", salt, sizeof(salt));
+    if (e == ESP_OK) e = nvs_set_blob(h, "pin_hash", hash, sizeof(hash));
+    bs_wipe(salt, sizeof(salt));
+    bs_wipe(hash, sizeof(hash));
+    if (e == ESP_OK) e = nvs_commit(h);
+    nvs_close(h);
+    return e == ESP_OK ? 0 : -1;
+}
+
+static int pin_check(const pin_store_t *p, const char *pin) {
+    uint8_t mix[16 + PIN_LEN], hash[32];
+    memcpy(mix, p->salt, sizeof(p->salt));
+    memcpy(mix + sizeof(p->salt), pin, PIN_LEN);
+    bs_sha256(mix, sizeof(mix), hash);
+    int ok = memcmp(hash, p->hash, sizeof(hash)) == 0;
+    bs_wipe(mix, sizeof(mix));
+    bs_wipe(hash, sizeof(hash));
+    return ok;
+}
+
+static int pin_entry(const char *title, const char *info, char out[PIN_LEN + 1]) {
+    char buf[PIN_LEN + 1] = {0};
+    int n = 0;
+    if (ui_has_display()) {
+#if CONFIG_PS_TOUCH_UI
+        for (;;) {
+            uint32_t enabled = 0;
+            if (n < PIN_LEN) {
+                for (int d = 0; d < 10; d++) enabled |= UINT32_C(1) << (d ? d - 1 : 10);
+            }
+            if (n) enabled |= UINT32_C(1) << 9;
+            if (n == PIN_LEN) enabled |= UINT32_C(1) << 11;
+            const int key = ui_pick_keyboard(title, buf, true, enabled);
+            if (key < 0) { bs_wipe(buf, sizeof(buf)); return -1; }
+            if (key == 11 && n == PIN_LEN) break;
+            if (key == 9) {
+                if (n) buf[--n] = 0;
+            } else if (n < PIN_LEN && key >= 0 && (key < 9 || key == 10)) {
+                buf[n++] = (char)(key == 10 ? '0' : '1' + key);
+                buf[n] = 0;
+            }
+        }
+#else
+        static const char *const KEYS[] = {"0","1","2","3","4","5","6","7","8","9","<","OK"};
+        for (;;) {
+            char line[GW];
+            const size_t tail = TW - 4;
+            snprintf(line, sizeof(line), "%s%s", n > tail ? ".." : "",
+                     n > tail ? buf + n - tail : buf);
+            const int key = ui_pick(title, line, KEYS, 12, 0);
+            if (key < 0) { bs_wipe(buf, sizeof(buf)); return -1; }
+            if (key == 11 && n == PIN_LEN) break;
+            if (key == 10) {
+                if (n) buf[--n] = 0;
+            } else if (n < PIN_LEN) {
+                buf[n++] = KEYS[key][0];
+                buf[n] = 0;
+            }
+        }
+#endif
+    } else {
+        for (;;) {
+            if (info && info[0]) printf("%s\n", info);
+            printf("%s (%d digitos): ", title, PIN_LEN);
+            if (read_line(buf, sizeof(buf), RL_MASK) == PIN_LEN) break;
+            printf("Use exatamente %d digitos.\n", PIN_LEN);
+        }
+    }
+    memcpy(out, buf, PIN_LEN + 1);
+    bs_wipe(buf, sizeof(buf));
+    return 0;
+}
+
+static int pin_choose_new(char out[PIN_LEN + 1]) {
+    char a[PIN_LEN + 1] = {0}, b[PIN_LEN + 1] = {0};
+    for (;;) {
+        ui_msg("CRIE UM PIN", "Digite 6 digitos.", NULL, C_WHITE);
+        if (pin_entry("NOVO PIN", NULL, a) != 0) { bs_wipe(a, sizeof(a)); return -1; }
+        ui_msg("CONFIRME O PIN", "Repita os 6 digitos.", NULL, C_WHITE);
+        if (pin_entry("REPITA O PIN", NULL, b) != 0) {
+            bs_wipe(a, sizeof(a)); bs_wipe(b, sizeof(b)); return -1;
+        }
+        if (memcmp(a, b, PIN_LEN) == 0) {
+            memcpy(out, a, PIN_LEN + 1);
+            bs_wipe(a, sizeof(a)); bs_wipe(b, sizeof(b));
+            return 0;
+        }
+        ui_msg("NAO CONFERE", "Tente novamente.", NULL, C_RED);
+        vTaskDelay(pdMS_TO_TICKS(1200));
+        bs_wipe(a, sizeof(a)); bs_wipe(b, sizeof(b));
+    }
+}
+
+static int ensure_pin(void) {
+    pin_store_t pin;
+    char entered[PIN_LEN + 1] = {0};
+    const int have = pin_load(&pin);
+    if (have == -2) {
+        ui_msg("PIN ILEGIVEL", "Falha ao ler o PIN.", NULL, C_RED);
+        vTaskDelay(pdMS_TO_TICKS(1600));
+        return -1;
+    }
+    if (have < 0) {
+        if (pin_choose_new(entered) != 0) return -1;
+        if (pin_save(entered) != 0) {
+            ui_msg("ERRO", "Falha ao gravar o PIN.", NULL, C_RED);
+            vTaskDelay(pdMS_TO_TICKS(1600));
+            bs_wipe(entered, sizeof(entered));
+            return -1;
+        }
+        bs_wipe(entered, sizeof(entered));
+        return 0;
+    }
+    for (int tries = 0; tries < PIN_MAX_TRIES; tries++) {
+        ui_msg("DIGITE O PIN", "Acesso a carteira.", NULL, C_WHITE);
+        if (pin_entry("PIN", NULL, entered) != 0) { bs_wipe(entered, sizeof(entered)); return -1; }
+        if (pin_check(&pin, entered)) { bs_wipe(entered, sizeof(entered)); return 0; }
+        ui_msg("PIN ERRADO", "Tente novamente.", NULL, C_RED);
+        vTaskDelay(pdMS_TO_TICKS(900));
+        bs_wipe(entered, sizeof(entered));
+    }
+    ui_msg("BLOQUEADO", "Muitas tentativas.", NULL, C_RED);
+    vTaskDelay(pdMS_TO_TICKS(2000));
+    return -1;
+}
+
 /* ------------------------------------------------------------ seed setup */
 
 // SHA-256(hardware RNG pool || extra || time). Same recipe as the PokeWallet dice
@@ -1283,6 +1440,10 @@ void app_main(void) {
         } else {
             setup_seed(&st);   // board without a screen: serial console only
         }
+    }
+    if (ensure_pin() != 0) {
+        bs_wipe(&st, sizeof(st));
+        return;
     }
     ui_msg("CARREGANDO", "Derivando as chaves...", NULL, C_WHITE);
 

@@ -376,6 +376,40 @@ static int ensure_pin(void) {
     return -1;
 }
 
+static void change_pin(void) {
+    pin_store_t pin;
+    char current[PIN_LEN + 1] = {0};
+    char next[PIN_LEN + 1] = {0};
+    if (pin_load(&pin) != 0) {
+        ui_msg("SEM PIN", "Configure na", "inicializacao.", C_YELLOW);
+        vTaskDelay(pdMS_TO_TICKS(1400));
+        return;
+    }
+    ui_msg("PIN ATUAL", "Digite o PIN atual.", NULL, C_WHITE);
+    if (pin_entry("PIN ATUAL", NULL, current) != 0) {
+        bs_wipe(current, sizeof(current));
+        return;
+    }
+    if (!pin_check(&pin, current)) {
+        ui_msg("PIN ERRADO", "PIN nao alterado.", NULL, C_RED);
+        vTaskDelay(pdMS_TO_TICKS(1400));
+        bs_wipe(current, sizeof(current));
+        return;
+    }
+    bs_wipe(current, sizeof(current));
+    if (pin_choose_new(next) != 0) {
+        bs_wipe(next, sizeof(next));
+        return;
+    }
+    if (pin_save(next) != 0) {
+        ui_msg("ERRO", "Falha ao gravar.", NULL, C_RED);
+    } else {
+        ui_msg("PIN ATUALIZADO", "Guarde bem.", NULL, C_GREEN);
+    }
+    bs_wipe(next, sizeof(next));
+    vTaskDelay(pdMS_TO_TICKS(1400));
+}
+
 /* ------------------------------------------------------------ seed setup */
 
 // SHA-256(hardware RNG pool || extra || time). Same recipe as the PokeWallet dice
@@ -1276,8 +1310,8 @@ static void device_menu(void) {
     ui_set_modal(1);
     for (;;) {
 #if CONFIG_PS_TOUCH_UI
-        const char *o[] = {"QR CODE - XPUB BIP 84", s_ble_on ? "DESLIGAR BLE" : "LIGAR BLE", "MICROSD", "SAIR"};
-        int r = ui_pick("POKESIGNER", "Watch-only e transporte", o, 4, 0);
+        const char *o[] = {"QR CODE - XPUB BIP 84", s_ble_on ? "DESLIGAR BLE" : "LIGAR BLE", "MICROSD", "TROCAR PIN", "SAIR"};
+        int r = ui_pick("POKESIGNER", "Watch-only e transporte", o, 5, 0);
         if (r == 2) {
             const char *err = s_ble_on ? "Desligue BLE e reinicie." : psbt_sd_read(&card_psbt, &card_len);
             if (!err) break;
@@ -1286,8 +1320,8 @@ static void device_menu(void) {
             continue;
         }
 #else
-        const char *o[] = {"QR CODE - XPUB BIP 84", s_ble_on ? "DESLIGAR BLE" : "LIGAR BLE", "SAIR"};
-        int r = ui_pick("MENU", "Sparrow e BlueWallet", o, 3, 0);
+        const char *o[] = {"QR CODE - XPUB BIP 84", s_ble_on ? "DESLIGAR BLE" : "LIGAR BLE", "TROCAR PIN", "SAIR"};
+        int r = ui_pick("MENU", "Sparrow e BlueWallet", o, 4, 0);
 #endif
         if (r == 0) { show_bip84_qr(); continue; }
         if (r == 1) {
@@ -1305,6 +1339,7 @@ static void device_menu(void) {
             }
             continue;
         }
+        if (r == (CONFIG_PS_TOUCH_UI ? 3 : 2)) { change_pin(); continue; }
         break;
     }
     ui_set_modal(0);

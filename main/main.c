@@ -117,6 +117,9 @@ static size_t read_line(char *buf, size_t cap, int flags) {
 
 typedef struct { uint8_t ent[32]; size_t ent_len; char pass[257]; } seed_store_t;
 
+static int setup_seed(seed_store_t *s);
+static int setup_seed_device(seed_store_t *s);
+
 static int seed_load(seed_store_t *s) {
     nvs_handle_t h;
     const esp_err_t opened = nvs_open(NVS_NS, NVS_READONLY, &h);
@@ -219,52 +222,99 @@ static void seed_erase(void) {
     if (nvs_open(NVS_NS, NVS_READWRITE, &h) == ESP_OK) { nvs_erase_all(h); nvs_commit(h); nvs_close(h); }
 }
 
-/* ------------------------------------------------------------ device PIN */
+/* ------------------------------------------------------------ wallets and PIN */
 
 #define PIN_LEN         6
 #define PIN_MAX_TRIES   5
+#define MAX_WALLETS     4
 
-typedef struct { uint8_t salt[16]; uint8_t hash[32]; } pin_store_t;
+static int s_current_wallet = -1;
 
-static int pin_load(pin_store_t *p) {
+typedef struct {
+    uint8_t ent[32];
+    uint32_t ent_len;
+    char pass[257];
+    uint8_t pin_salt[16];
+    uint8_t pin_hash[32];
+} wallet_blob_t;
+
+static void wallet_key(int idx, char *out, size_t cap) {
+    snprintf(out, cap, "wallet_%d", idx);
+}
+
+static int wallet_count(void) {
+    nvs_handle_t h;
+    uint8_t n = 0;
+    if (nvs_open(NVS_NS, NVS_READONLY, &h) == ESP_OK) {
+        nvs_get_u8(h, "wallet_count", &n);
+        nvs_close(h);
+    }
+    return n > MAX_WALLETS ? MAX_WALLETS : (int)n;
+}
+
+static void wallet_count_set(int n) {
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_u8(h, "wallet_count", (uint8_t)(n > MAX_WALLETS ? MAX_WALLETS : n));
+        nvs_commit(h);
+        nvs_close(h);
+    }
+}
+
+static int wallet_load_blob(int idx, wallet_blob_t *w) {
+    if (idx < 0 || idx >= MAX_WALLETS) return -1;
+    char key[16];
+    wallet_key(idx, key, sizeof(key));
     nvs_handle_t h;
     if (nvs_open(NVS_NS, NVS_READONLY, &h) != ESP_OK) return -1;
-    size_t sl = sizeof(p->salt), hl = sizeof(p->hash);
-    esp_err_t e1 = nvs_get_blob(h, "pin_salt", p->salt, &sl);
-    esp_err_t e2 = nvs_get_blob(h, "pin_hash", p->hash, &hl);
+    size_t len = sizeof(*w);
+    esp_err_t e = nvs_get_blob(h, key, w, &len);
     nvs_close(h);
-    if (e1 == ESP_ERR_NVS_NOT_FOUND && e2 == ESP_ERR_NVS_NOT_FOUND) return -1;
-    if (e1 != ESP_OK || e2 != ESP_OK || sl != sizeof(p->salt) || hl != sizeof(p->hash)) {
-        bs_wipe(p, sizeof(*p));
+    if (e == ESP_ERR_NVS_NOT_FOUND) return -1;
+    if (e != ESP_OK || len != sizeof(*w)) {
+        bs_wipe(w, sizeof(*w));
         return -2;
     }
     return 0;
 }
 
-static int pin_save(const char *pin) {
+static int wallet_save_blob(int idx, const wallet_blob_t *w) {
+    if (idx < 0 || idx >= MAX_WALLETS) return -1;
+    char key[16];
+    wallet_key(idx, key, sizeof(key));
     nvs_handle_t h;
     if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK) return -1;
-    uint8_t salt[16], hash[32], mix[16 + PIN_LEN];
-    esp_fill_random(salt, sizeof(salt));
-    memcpy(mix, salt, sizeof(salt));
-    memcpy(mix + sizeof(salt), pin, PIN_LEN);
-    bs_sha256(mix, sizeof(mix), hash);
-    bs_wipe(mix, sizeof(mix));
-    esp_err_t e = nvs_set_blob(h, "pin_salt", salt, sizeof(salt));
-    if (e == ESP_OK) e = nvs_set_blob(h, "pin_hash", hash, sizeof(hash));
-    bs_wipe(salt, sizeof(salt));
-    bs_wipe(hash, sizeof(hash));
+    esp_err_t e = nvs_set_blob(h, key, w, sizeof(*w));
     if (e == ESP_OK) e = nvs_commit(h);
     nvs_close(h);
     return e == ESP_OK ? 0 : -1;
 }
 
-static int pin_check(const pin_store_t *p, const char *pin) {
-    uint8_t mix[16 + PIN_LEN], hash[32];
-    memcpy(mix, p->salt, sizeof(p->salt));
-    memcpy(mix + sizeof(p->salt), pin, PIN_LEN);
+static int wallet_find_free(void) {
+    for (int i = 0; i < MAX_WALLETS; i++) {
+        wallet_blob_t w;
+        int r = wallet_load_blob(i, &w);
+        if (r == -1) return i;
+        if (r == -2) return -2;
+    }
+    return -1;
+}
+
+static void pin_hash(const char *pin, uint8_t salt[16], uint8_t hash[32]) {
+    uint8_t mix[16 + PIN_LEN];
+    esp_fill_random(salt, 16);
+    memcpy(mix, salt, 16);
+    memcpy(mix + 16, pin, PIN_LEN);
     bs_sha256(mix, sizeof(mix), hash);
-    int ok = memcmp(hash, p->hash, sizeof(hash)) == 0;
+    bs_wipe(mix, sizeof(mix));
+}
+
+static int pin_matches(const wallet_blob_t *w, const char *pin) {
+    uint8_t mix[16 + PIN_LEN], hash[32];
+    memcpy(mix, w->pin_salt, sizeof(w->pin_salt));
+    memcpy(mix + sizeof(w->pin_salt), pin, PIN_LEN);
+    bs_sha256(mix, sizeof(mix), hash);
+    int ok = memcmp(hash, w->pin_hash, sizeof(hash)) == 0;
     bs_wipe(mix, sizeof(mix));
     bs_wipe(hash, sizeof(hash));
     return ok;
@@ -343,30 +393,70 @@ static int pin_choose_new(char out[PIN_LEN + 1]) {
     }
 }
 
-static int ensure_pin(void) {
-    pin_store_t pin;
+static int wallet_save_seed(int idx, const seed_store_t *s, const char *pin) {
+    if (idx < 0 || idx >= MAX_WALLETS || !s || !pin) return -1;
+    if (s->ent_len < 16 || s->ent_len > sizeof(s->ent) || s->ent_len % 4 != 0) return -1;
+    wallet_blob_t w;
+    memset(&w, 0, sizeof(w));
+    memcpy(w.ent, s->ent, s->ent_len);
+    w.ent_len = (uint32_t)s->ent_len;
+    memcpy(w.pass, s->pass, sizeof(w.pass));
+    pin_hash(pin, w.pin_salt, w.pin_hash);
+    int r = wallet_save_blob(idx, &w);
+    bs_wipe(&w, sizeof(w));
+    if (r == 0 && idx + 1 > wallet_count()) wallet_count_set(idx + 1);
+    return r;
+}
+
+static void seed_from_wallet(seed_store_t *s, const wallet_blob_t *w) {
+    memset(s, 0, sizeof(*s));
+    s->ent_len = w->ent_len;
+    memcpy(s->ent, w->ent, w->ent_len);
+    memcpy(s->pass, w->pass, sizeof(s->pass));
+}
+
+static int unlock_wallet(seed_store_t *s) {
     char entered[PIN_LEN + 1] = {0};
-    const int have = pin_load(&pin);
-    if (have == -2) {
-        ui_msg("PIN ILEGIVEL", "Falha ao ler o PIN.", NULL, C_RED);
-        vTaskDelay(pdMS_TO_TICKS(1600));
-        return -1;
-    }
-    if (have < 0) {
+    const int count = wallet_count();
+    if (count == 0) {
+        ui_msg("CRIE UM PIN", "Este PIN abre a", "primeira carteira.", C_WHITE);
         if (pin_choose_new(entered) != 0) return -1;
-        if (pin_save(entered) != 0) {
-            ui_msg("ERRO", "Falha ao gravar o PIN.", NULL, C_RED);
+        seed_store_t tmp;
+        memset(&tmp, 0, sizeof(tmp));
+        if (seed_load(&tmp) == 0) {
+            // carteira criada por versao anterior do firmware
+        } else if (ui_has_display()) {
+            puts("Configure a carteira na tela touch.");
+            if (setup_seed_device(&tmp) != 0) { bs_wipe(&tmp, sizeof(tmp)); bs_wipe(entered, sizeof(entered)); return -1; }
+        } else {
+            if (setup_seed(&tmp) != 0) { bs_wipe(&tmp, sizeof(tmp)); bs_wipe(entered, sizeof(entered)); return -1; }
+        }
+        if (wallet_save_seed(0, &tmp, entered) != 0) {
+            ui_msg("ERRO", "Falha ao gravar.", NULL, C_RED);
             vTaskDelay(pdMS_TO_TICKS(1600));
+            bs_wipe(&tmp, sizeof(tmp));
             bs_wipe(entered, sizeof(entered));
             return -1;
         }
+        s_current_wallet = 0;
+        memcpy(s, &tmp, sizeof(tmp));
+        bs_wipe(&tmp, sizeof(tmp));
         bs_wipe(entered, sizeof(entered));
         return 0;
     }
     for (int tries = 0; tries < PIN_MAX_TRIES; tries++) {
         ui_msg("DIGITE O PIN", "Acesso a carteira.", NULL, C_WHITE);
         if (pin_entry("PIN", NULL, entered) != 0) { bs_wipe(entered, sizeof(entered)); return -1; }
-        if (pin_check(&pin, entered)) { bs_wipe(entered, sizeof(entered)); return 0; }
+        for (int i = 0; i < count; i++) {
+            wallet_blob_t w;
+            if (wallet_load_blob(i, &w) == 0 && pin_matches(&w, entered)) {
+                seed_from_wallet(s, &w);
+                s_current_wallet = i;
+                bs_wipe(&w, sizeof(w));
+                bs_wipe(entered, sizeof(entered));
+                return 0;
+            }
+        }
         ui_msg("PIN ERRADO", "Tente novamente.", NULL, C_RED);
         vTaskDelay(pdMS_TO_TICKS(900));
         bs_wipe(entered, sizeof(entered));
@@ -377,37 +467,71 @@ static int ensure_pin(void) {
 }
 
 static void change_pin(void) {
-    pin_store_t pin;
-    char current[PIN_LEN + 1] = {0};
-    char next[PIN_LEN + 1] = {0};
-    if (pin_load(&pin) != 0) {
-        ui_msg("SEM PIN", "Configure na", "inicializacao.", C_YELLOW);
+    if (s_current_wallet < 0) return;
+    wallet_blob_t w;
+    if (wallet_load_blob(s_current_wallet, &w) != 0) {
+        ui_msg("SEM PIN", "Carteira ilegivel.", NULL, C_YELLOW);
         vTaskDelay(pdMS_TO_TICKS(1400));
         return;
     }
+    char current[PIN_LEN + 1] = {0};
+    char next[PIN_LEN + 1] = {0};
     ui_msg("PIN ATUAL", "Digite o PIN atual.", NULL, C_WHITE);
-    if (pin_entry("PIN ATUAL", NULL, current) != 0) {
-        bs_wipe(current, sizeof(current));
-        return;
-    }
-    if (!pin_check(&pin, current)) {
+    if (pin_entry("PIN ATUAL", NULL, current) != 0 || !pin_matches(&w, current)) {
         ui_msg("PIN ERRADO", "PIN nao alterado.", NULL, C_RED);
         vTaskDelay(pdMS_TO_TICKS(1400));
         bs_wipe(current, sizeof(current));
+        bs_wipe(&w, sizeof(w));
         return;
     }
-    bs_wipe(current, sizeof(current));
     if (pin_choose_new(next) != 0) {
-        bs_wipe(next, sizeof(next));
+        bs_wipe(current, sizeof(current));
+        bs_wipe(&w, sizeof(w));
         return;
     }
-    if (pin_save(next) != 0) {
+    pin_hash(next, w.pin_salt, w.pin_hash);
+    if (wallet_save_blob(s_current_wallet, &w) != 0) {
         ui_msg("ERRO", "Falha ao gravar.", NULL, C_RED);
     } else {
         ui_msg("PIN ATUALIZADO", "Guarde bem.", NULL, C_GREEN);
     }
+    bs_wipe(current, sizeof(current));
     bs_wipe(next, sizeof(next));
+    bs_wipe(&w, sizeof(w));
     vTaskDelay(pdMS_TO_TICKS(1400));
+}
+
+static void add_wallet(void) {
+    if (wallet_count() >= MAX_WALLETS) {
+        ui_msg("LIMITE", "Maximo de carteiras.", NULL, C_RED);
+        vTaskDelay(pdMS_TO_TICKS(1400));
+        return;
+    }
+    int idx = wallet_find_free();
+    if (idx < 0) {
+        ui_msg("ERRO", "Sem espaco no", "armazenamento.", C_RED);
+        vTaskDelay(pdMS_TO_TICKS(1400));
+        return;
+    }
+    char pin[PIN_LEN + 1] = {0};
+    ui_msg("NOVA CARTEIRA", "Defina um PIN para", "esta carteira.", C_WHITE);
+    if (pin_choose_new(pin) != 0) return;
+    seed_store_t s;
+    memset(&s, 0, sizeof(s));
+    if (ui_has_display()) {
+        puts("Configure a carteira na tela touch.");
+        if (setup_seed_device(&s) != 0) { bs_wipe(&s, sizeof(s)); bs_wipe(pin, sizeof(pin)); return; }
+    } else {
+        if (setup_seed(&s) != 0) { bs_wipe(&s, sizeof(s)); bs_wipe(pin, sizeof(pin)); return; }
+    }
+    if (wallet_save_seed(idx, &s, pin) != 0) {
+        ui_msg("ERRO", "Falha ao gravar.", NULL, C_RED);
+    } else {
+        ui_msg("CARTEIRA SALVA", "Reinicie e use", "o PIN desta carteira.", C_GREEN);
+    }
+    bs_wipe(&s, sizeof(s));
+    bs_wipe(pin, sizeof(pin));
+    vTaskDelay(pdMS_TO_TICKS(1600));
 }
 
 /* ------------------------------------------------------------ seed setup */
@@ -453,7 +577,7 @@ static void gen_entropy(uint8_t out[32]) {   // serial-only boards (no screen)
     bs_wipe(pool, sizeof(pool)); bs_wipe(extra, sizeof(extra));
 }
 
-static void setup_seed(seed_store_t *s) {
+static int setup_seed(seed_store_t *s) {
     char line[400], mn[400];
     for (;;) {
         printf("\n===== PokeSigner: configuracao inicial =====\n"
@@ -515,10 +639,9 @@ static void setup_seed(seed_store_t *s) {
             if (strcmp(line, s->pass)) { printf("Nao confere. Recomecando.\n"); bs_wipe(s, sizeof(*s)); continue; }
             bs_wipe(line, sizeof(line));
         }
-        if (seed_save(s)) { printf("ERRO ao gravar na flash.\n"); continue; }
         bs_wipe(mn, sizeof(mn));
-        printf("Seed gravada.\n");
-        return;
+        printf("Carteira preparada.\n");
+        return 0;
     }
 }
 
@@ -1000,7 +1123,7 @@ static int setup_seed_pc(seed_store_t *s) {
     }
 }
 
-static void setup_seed_device(seed_store_t *s) {
+static int setup_seed_device(seed_store_t *s) {
     char mn[400];
     for (;;) {
 #if CONFIG_PS_TOUCH_UI
@@ -1023,10 +1146,7 @@ static void setup_seed_device(seed_store_t *s) {
         int m = ui_pick("NOVA CARTEIRA", "Aperte: troca. Segure: escolhe.", M, 4, 0);
         if (m == 3) {
             if (setup_seed_pc(s)) continue;
-            if (seed_save(s)) { ui_msg("ERRO", "Falha ao gravar.", NULL, C_RED); vTaskDelay(pdMS_TO_TICKS(2000)); continue; }
-            ui_msg("PRONTO!", "Seed gravada no", "dispositivo.", C_GREEN);
-            vTaskDelay(pdMS_TO_TICKS(1200));
-            return;
+            return 0;
         }
         if (m <= 1) {
             uint8_t rolls[DICE_REC];
@@ -1047,14 +1167,7 @@ static void setup_seed_device(seed_store_t *s) {
         }
         pass_device(s->pass, sizeof(s->pass));
 #endif
-        if (seed_save(s)) {
-            ui_msg("ERRO", "Falha ao gravar.", NULL, C_RED);
-            vTaskDelay(pdMS_TO_TICKS(2000));
-            continue;
-        }
-        ui_msg("PRONTO!", "Seed gravada no", "dispositivo.", C_GREEN);
-        vTaskDelay(pdMS_TO_TICKS(1200));
-        return;
+        return 0;
     }
 }
 
@@ -1310,8 +1423,8 @@ static void device_menu(void) {
     ui_set_modal(1);
     for (;;) {
 #if CONFIG_PS_TOUCH_UI
-        const char *o[] = {"QR CODE - XPUB BIP 84", s_ble_on ? "DESLIGAR BLE" : "LIGAR BLE", "MICROSD", "TROCAR PIN", "SAIR"};
-        int r = ui_pick("POKESIGNER", "Watch-only e transporte", o, 5, 0);
+        const char *o[] = {"QR CODE - XPUB BIP 84", s_ble_on ? "DESLIGAR BLE" : "LIGAR BLE", "MICROSD", "TROCAR PIN", "NOVA CARTEIRA", "SAIR"};
+        int r = ui_pick("POKESIGNER", "Watch-only e transporte", o, 6, 0);
         if (r == 2) {
             const char *err = s_ble_on ? "Desligue BLE e reinicie." : psbt_sd_read(&card_psbt, &card_len);
             if (!err) break;
@@ -1320,8 +1433,8 @@ static void device_menu(void) {
             continue;
         }
 #else
-        const char *o[] = {"QR CODE - XPUB BIP 84", s_ble_on ? "DESLIGAR BLE" : "LIGAR BLE", "TROCAR PIN", "SAIR"};
-        int r = ui_pick("MENU", "Sparrow e BlueWallet", o, 4, 0);
+        const char *o[] = {"QR CODE - XPUB BIP 84", s_ble_on ? "DESLIGAR BLE" : "LIGAR BLE", "TROCAR PIN", "NOVA CARTEIRA", "SAIR"};
+        int r = ui_pick("MENU", "Sparrow e BlueWallet", o, 5, 0);
 #endif
         if (r == 0) { show_bip84_qr(); continue; }
         if (r == 1) {
@@ -1341,8 +1454,10 @@ static void device_menu(void) {
         }
 #if CONFIG_PS_TOUCH_UI
         if (r == 3) { change_pin(); continue; }
+        if (r == 4) { add_wallet(); continue; }
 #else
         if (r == 2) { change_pin(); continue; }
+        if (r == 3) { add_wallet(); continue; }
 #endif
         break;
     }
@@ -1461,26 +1576,7 @@ void app_main(void) {
         return;
     }
 #endif
-    int stored = seed_load(&st);
-#if CONFIG_PS_TOUCH_UI
-    if (stored == -2) {
-        ui_msg("BACKUP LOCAL ILEGIVEL", "Falha ao ler a carteira.", NULL, C_RED);
-        return;
-    }
-#endif
-    if (stored) {
-        if (ui_has_display()) {
-#if CONFIG_PS_TOUCH_UI
-            puts("Configure a carteira na tela touch.");
-#else
-            puts("Sem seed. Configure NO DISPOSITIVO, pelos botoes.");
-#endif
-            setup_seed_device(&st);
-        } else {
-            setup_seed(&st);   // board without a screen: serial console only
-        }
-    }
-    if (ensure_pin() != 0) {
+    if (unlock_wallet(&st) != 0) {
         bs_wipe(&st, sizeof(st));
         return;
     }

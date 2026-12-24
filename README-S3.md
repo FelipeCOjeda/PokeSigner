@@ -64,7 +64,7 @@ Na configuração inicial, toque em **Resgatar carteira**. O firmware aceita bac
 4. Defina um PIN de 6 dígitos e confirme. Ele será pedido a cada inicialização antes de derivar e expor a carteira.
 5. O perfil S3 grava a carteira somente depois dessas etapas. O BLE é iniciado depois da geração, da verificação e da derivação. Toque em **OK** na tela inicial para abrir o menu. O menu permite desligar ou religar o BLE com reinício.
 
-A seed fica em NVS, junto com a passphrase. O acesso à carteira derivada exige um PIN de 6 dígitos digitado na tela. O perfil de referência não provisiona criptografia de flash/NVS nem secure boot. Trate o firmware como protótipo e use uma seed descartável. O S3 tem um namespace separado dos perfis anteriores.
+A seed fica em NVS, junto com a passphrase. O acesso à carteira derivada exige um PIN de 6 dígitos digitado na tela antes de qualquer derivação; o PIN digitado seleciona qual carteira será aberta. O dispositivo suporta até 4 carteiras, cada uma com seu próprio PIN. O perfil de referência não provisiona criptografia de flash/NVS nem secure boot. Trate o firmware como protótipo e use uma seed descartável. O S3 tem um namespace separado dos perfis anteriores.
 
 ## Watch-only e PSBT
 

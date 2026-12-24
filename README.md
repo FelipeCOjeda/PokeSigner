@@ -120,8 +120,9 @@ Toque curto = próxima opção, segurar ~0,7 s = escolher (no C3 o GPIO10 volta 
 3. **IMPORTAR**: 12/24 palavras pelo número na lista oficial (1–2048 = linha do `english.txt`) ou
    letra a letra (só letras que formam palavras válidas); checksum validado, com correção.
 4. **PASSPHRASE**: nenhuma ou digitada nos botões (ex. `pokemon:74:Geodude`), com revisão.
-5. **PIN**: defina um PIN de 6 dígitos. Ele será pedido a cada inicialização antes de derivar
-   e expor a carteira.
+5. **PIN**: defina um PIN de 6 dígitos antes de gravar a carteira. Ele será pedido a cada
+   inicialização antes de derivar e expor qualquer chave. O PIN digitado seleciona a carteira:
+   o dispositivo suporta até 4 carteiras, cada uma com seu próprio PIN.
 6. O dispositivo mostra o **fingerprint** e começa a anunciar `PokeSigner-XXXX`.
 
 Placas sem tela continuam com a configuração pelo terminal serial.
@@ -224,7 +225,8 @@ cd host_test && pip install embit && ./build.sh && python3 test.py && python3 fu
 - **Seed na flash sem criptografia por padrão.** Para proteger contra leitura física, ative
   Flash Encryption + NVS Encryption + Secure Boot v2 (`idf.py menuconfig` → Security features).
   Em modo *Release* isso é **irreversível** e queima eFuses; teste antes em modo *Development*.
-- **PIN de 6 dígitos** é exigido na inicialização antes de derivar a carteira e liberar BLE/QR.
+- **PIN de 6 dígitos** é exigido na inicialização antes de derivar qualquer carteira e liberar
+  BLE/QR. O PIN digitado seleciona qual carteira será aberta.
 - ESP32 não tem secure element; ataques de fault injection em chips ESP32 já foram publicados.
 - Use para estudo e valores pequenos.
 

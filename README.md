@@ -1,4 +1,4 @@
-# PokeSigner — assinador de PSBT via BLE para ESP32-C6
+# PokeSigner — assinador de PSBT via BLE para ESP32
 
 **ESP32-S3 touch de 3,5″.** Consulte o [guia do perfil de referência](README-S3.md) para pinagem, build e uso do instalador.
 
@@ -8,7 +8,10 @@
 
 A cada atualização publicada do firmware, aumente `PROJECT_VER` em `CMakeLists.txt` antes de compilar. Use a mesma versão nos manifestos dos perfis recompilados em `docs/firmware` e `installer/firmware`. Use o número da versão no nome do novo binário, atualize os dois arquivos `sw.js` e confira a versão exibida na tela inicial, no log de boot e ao selecionar a placa no instalador.
 
-Firmware ESP-IDF que transforma um ESP32-C6 em assinador Bitcoin single-sig.
+Firmware ESP-IDF que transforma um ESP32 em assinador Bitcoin single-sig.
+O dispositivo exige um PIN de 6 dígitos antes de derivar qualquer chave e suporta
+até 4 carteiras, cada uma com seu próprio PIN. Compatível com os perfis ESP32-C3,
+ESP32-C6, ESP32 clássico, ESP32-S3 touch e CYD.
 O celular ([app Signy](https://github.com/FelipeCOjeda/signy) ou outra carteira que implemente o [protocolo aberto](SIGNY-PROTOCOL.md)) envia o PSBT por BLE; o dispositivo mostra os detalhes
 **na tela** (Waveshare ESP32-C6-LCD-1.47) e só assina após você revisar todas as
 páginas e **segurar o botão BOOT por 2 s**.

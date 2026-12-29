@@ -84,6 +84,11 @@ static int touch_action(int hold_ms, int timeout_ms, int (*abort_cb)(void), int 
     int armed = 0, held_zone = 0;
     int64_t down = 0, blink_at = t0 + 3200000;
     bool blinking = false;
+#if CONFIG_PS_BOARD_CYD_28
+    const bool animate_footer = true;
+#else
+    const bool animate_footer = false;
+#endif
     int64_t report = t0 + 5000000;
     unsigned idle = 0, contacts = 0, errors = 0, outside = 0;
     for (;;) {
@@ -125,12 +130,15 @@ static int touch_action(int hold_ms, int timeout_ms, int (*abort_cb)(void), int 
             idle = contacts = outside = errors = 0;
             report = now + 5000000;
         }
-        if (animate && now >= blink_at && zone == 0) {
+        if ((animate || animate_footer) && now >= blink_at && zone == 0) {
             // Only public menu grids opt into idle redraw.
             blinking = !blinking;
             UI_LOCK();
             if (blinking) disp_signy_react(false);
-            disp_grid(&G);
+            if (animate) disp_grid(&G);
+#if CONFIG_PS_BOARD_CYD_28
+            else disp_refresh_touch_footer();
+#endif
             if (animate == 2)
                 disp_sprite(&G, blinking ? SIGNY_BLINK : SIGNY_OPEN,
                             (LCD_W - 16 * WELCOME_SC) / 2, WELCOME_Y,
@@ -413,6 +421,7 @@ static void calibration_target(int x, int y) {
     g_put(10, 4, "Toque no + vermelho", 19, P_INK);
     g_put(y / TPX, x / TPX, "+", 1, P_RED);
     g_show();
+    disp_sprite(&G, SIGNY_OPEN, (LCD_W - 48) / 2, 120, 48, 48, 0, 0, 3, 0, P_LAV);
 }
 #endif
 
@@ -426,8 +435,11 @@ void ui_init(uint8_t orientation) {
     if (!s_disp) printf("Falha ao iniciar o LCD do perfil %s.\n", BOARD_NAME);
     else s_disp = touch_init() == 0;
 #if CONFIG_PS_BOARD_CYD_28
-    if (s_disp && touch_needs_calibration())
+    if (s_disp && touch_needs_calibration()) {
+        puts("E32R28T: calibre o touch nos quatro alvos vermelhos.");
         s_disp = touch_calibrate(calibration_target) == 0;
+        if (s_disp) puts("E32R28T: touch calibrado.");
+    }
 #endif
 #endif
     s_remote = xQueueCreate(4, sizeof(remote_ev_t));

@@ -39,6 +39,9 @@ void disp_sprite(const grid_t *frame, const char *const rows[16], int box_x, int
                  int dx, int dy, int scale, int sparkle, int bg_pal);
 #if CONFIG_PS_TOUCH_UI
 void disp_signy_react(bool happy);
+#if CONFIG_PS_BOARD_CYD_28
+void disp_refresh_touch_footer(void);
+#endif
 #endif
 int  disp_init(uint8_t orientation);
 void disp_grid(const grid_t *g);

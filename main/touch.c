@@ -90,7 +90,7 @@ int touch_init(void) {
     nvs_handle_t h;
     if (nvs_open("ps_cyd_cal", NVS_READONLY, &h) == ESP_OK) {
         size_t n = sizeof(calibration);
-        calibrated = nvs_get_blob(h, "touch_v1", &calibration, &n) == ESP_OK &&
+        calibrated = nvs_get_blob(h, "touch_v2", &calibration, &n) == ESP_OK &&
                      n == sizeof(calibration) && valid_calibration(&calibration);
         nvs_close(h);
     }
@@ -135,7 +135,7 @@ int touch_calibrate(void (*draw_target)(int, int)) {
         calibrated = true;
         nvs_handle_t h;
         if (nvs_open("ps_cyd_cal", NVS_READWRITE, &h) == ESP_OK) {
-            esp_err_t err = nvs_set_blob(h, "touch_v1", &calibration, sizeof(calibration));
+            esp_err_t err = nvs_set_blob(h, "touch_v2", &calibration, sizeof(calibration));
             if (err == ESP_OK) nvs_commit(h);
             nvs_close(h);
         }

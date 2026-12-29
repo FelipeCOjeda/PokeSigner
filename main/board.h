@@ -13,13 +13,13 @@
 #define GH ((LCD_H - TOUCH_FOOTER_HEIGHT) / TPX)
 #define LCD_ST7735 0
 #define BOARD_NAME "ESP32-2432S028R"
-#define IDLE_SPR_SC 2
-#define IDLE_SPR_X (LCD_W - 42)
-#define IDLE_SPR_Y 54
+#define IDLE_SPR_SC 3
+#define IDLE_SPR_X ((LCD_W - 16 * IDLE_SPR_SC) / 2)
+#define IDLE_SPR_Y 140
 #define SPLASH_SC 3
 #define SPLASH_Y 52
 #define CELEB_SC 2
-#define MASCOT_ANIM 0
+#define MASCOT_ANIM 1
 #elif CONFIG_PS_TOUCH_UI
 #include "board_config.h"
 #define LCD_W (PS_S3_LANDSCAPE ? 480 : 320)

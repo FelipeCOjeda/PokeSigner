@@ -193,6 +193,18 @@ static void push(int y, int h) {
 #if CONFIG_PS_S3_JC3248W535C
     jc_send_strip(y, h, s_band[s_cur]);
 #elif RAW_DCS
+#if CONFIG_PS_BOARD_CYD_28 && PS_CYD_LCD_MIRROR_HORIZONTAL
+    // E32R28T scans landscape columns in reverse order. Correct every strip,
+    // including QR codes, sprites and touch controls, before sending it.
+    for (int row = 0; row < h; row++) {
+        uint16_t *pixels = s_band[s_cur] + row * W;
+        for (int x = 0; x < W / 2; x++) {
+            uint16_t left = pixels[x];
+            pixels[x] = pixels[W - 1 - x];
+            pixels[W - 1 - x] = left;
+        }
+    }
+#endif
     dcs_window(0, y, W - 1, y + h - 1);
     esp_lcd_panel_io_tx_color(s_io, 0x2C, s_band[s_cur], (size_t)W * h * 2);
 #else
@@ -246,7 +258,11 @@ static void touch_footer(void) {
             if (jy < 0 || jy >= 32) continue;
             for (int x = 0; x < 32; x++) {
                 const char pixel = face[jy / 2][x / 2];
+#if CONFIG_PS_BOARD_CYD_28
+                b[row * W + avatar_x + x] = sw(pixel == '.' ? PAL[P_WHITE] : sprite_color(pixel));
+#else
                 if (pixel != '.') b[row * W + avatar_x + x] = sw(sprite_color(pixel));
+#endif
             }
         }
         if (y == H - 2 * ROWPX) {
@@ -260,6 +276,16 @@ static void touch_footer(void) {
         push(y, ROWPX);
     }
 }
+#if CONFIG_PS_BOARD_CYD_28
+void disp_refresh_touch_footer(void) {
+    if (!s_ready) return;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    touch_footer();
+    xSemaphoreTake(s_done, portMAX_DELAY);
+    xSemaphoreGive(s_done);
+    xSemaphoreGive(s_lock);
+}
+#endif
 #endif
 
 static void fill_margin(int y, int h) {
@@ -397,7 +423,7 @@ static uint16_t sprite_color(char c) {
 void disp_sprite(const grid_t *g, const char *const rows[16], int bx, int by, int bw, int bh,
                  int dx, int dy, int sc, int sparkle, int bg_pal) {
     if (!s_ready || bw <= 0 || bh <= 0) return;
-#if CONFIG_PS_S3_JC3248W535C
+#if CONFIG_PS_S3_JC3248W535C || CONFIG_PS_BOARD_CYD_28
     if (!g || bx < 0 || by < 0 || bx + bw > W || by + bh > H - TOUCH_FOOTER_HEIGHT) return;
 #else
     (void)g;
@@ -439,7 +465,7 @@ void disp_sprite(const grid_t *g, const char *const rows[16], int bx, int by, in
             }
         }
     }
-#if CONFIG_PS_S3_JC3248W535C
+#if CONFIG_PS_S3_JC3248W535C || CONFIG_PS_BOARD_CYD_28
     // Compose the sprite into full-width strips on the originating grid.
     const grid_sprite_t sprite = {.pixels = buf, .x = bx, .y = by, .width = bw, .height = bh};
     disp_grid_frame(g, &sprite);

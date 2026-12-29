@@ -5,7 +5,7 @@ Perfil de referência compatível com o SKU E32R28T (ESP32E 2.8 INCH, LCDWIKI) e
 ## Instalação e uso
 
 1. No [instalador](https://felipecojeda.github.io/PokeSigner/), selecione **ESP32 touch 2,8″ - CYD**, modelo **ESP32-2432S028R / E32R28T**.
-2. Na primeira inicialização, use a caneta ou toque firme no sinal de mais vermelho de cada um dos quatro cantos. A calibração é registrada na NVS. Se os pontos não forem coerentes, a calibração repete os quatro alvos.
+2. Na primeira inicialização, use a caneta ou toque firme no sinal de mais vermelho de cada um dos quatro cantos. A calibração é registrada na NVS. A 0.9.13 corrige a imagem espelhada do E32R28T e solicita nova calibração de toque após a atualização. Se os pontos não forem coerentes, a calibração repete os quatro alvos.
 3. Defina um PIN de 6 dígitos antes de gravar a carteira. Depois crie ou restaure o backup na própria tela. O PIN digitado na inicialização seleciona qual carteira será aberta; até 4 carteiras podem ser configuradas, cada uma com seu próprio PIN.
 4. Para BLE, use o Signy 0.1.1 ou posterior. Leia o código da última página de revisão e digite-o no Signy para aprovar.
 5. Para uso offline, desligue o BLE pelo menu antes de importar `unsigned.psbt` ou `unsigned.txt` no microSD. Revise e mantenha OK pressionado por dois segundos. Obtenha `signed.psbt` no cartão ou leia o QR.

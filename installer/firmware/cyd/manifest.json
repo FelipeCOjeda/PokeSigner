@@ -1,14 +1,22 @@
 {
-  "name": "PokeSigner (ESP32-2432S028R CYD)",
-  "version": "0.9.11",
+  "name": "PokeSigner (CYD / ESP32E E32R28T)",
+  "version": "0.9.12",
   "new_install_prompt_erase": false,
   "builds": [
     {
       "chipFamily": "ESP32",
       "parts": [
         {
-          "path": "pokesigner-0.9.11.bin",
-          "offset": 0
+          "path": "bootloader-0.9.12.bin",
+          "offset": 4096
+        },
+        {
+          "path": "partition-table-0.9.12.bin",
+          "offset": 32768
+        },
+        {
+          "path": "pokesigner-0.9.12.bin",
+          "offset": 65536
         }
       ]
     }

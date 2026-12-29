@@ -1,10 +1,10 @@
 # PokeSigner — ESP32-2432S028R (CYD)
 
-Perfil de referência para a placa amarela de 2,8″ com ESP32 clássico, LCD ILI9341 SPI (320 × 240 em paisagem), touch resistivo XPT2046, microSD e Bluetooth LE. O modelo e os controladores devem corresponder à placa física. O perfil usa as mesmas rotinas de criação, recuperação, verificação BIP39, passphrase personalizada, QR watch-only BIP84 e assinatura de PSBT das placas touch.
+Perfil de referência compatível com o SKU E32R28T (ESP32E 2.8 INCH, LCDWIKI) e para a placa amarela de 2,8″ com ESP32 clássico, LCD ILI9341 SPI (320 × 240 em paisagem), touch resistivo XPT2046, microSD e Bluetooth LE. O modelo e os controladores devem corresponder à placa física. O perfil usa as mesmas rotinas de criação, recuperação, verificação BIP39, passphrase personalizada, QR watch-only BIP84 e assinatura de PSBT das placas touch.
 
 ## Instalação e uso
 
-1. No [instalador](https://felipecojeda.github.io/PokeSigner/), selecione **ESP32 touch 2,8″ - CYD**, modelo **ESP32-2432S028R**.
+1. No [instalador](https://felipecojeda.github.io/PokeSigner/), selecione **ESP32 touch 2,8″ - CYD**, modelo **ESP32-2432S028R / E32R28T**.
 2. Na primeira inicialização, use a caneta ou toque firme no sinal de mais vermelho de cada um dos quatro cantos. A calibração é registrada na NVS. Se os pontos não forem coerentes, a calibração repete os quatro alvos.
 3. Defina um PIN de 6 dígitos antes de gravar a carteira. Depois crie ou restaure o backup na própria tela. O PIN digitado na inicialização seleciona qual carteira será aberta; até 4 carteiras podem ser configuradas, cada uma com seu próprio PIN.
 4. Para BLE, use o Signy 0.1.1 ou posterior. Leia o código da última página de revisão e digite-o no Signy para aprovar.

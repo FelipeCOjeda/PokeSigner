@@ -5,6 +5,7 @@
 #include "ble.h"
 #include "ui.h"
 #include <stdio.h>
+#include <inttypes.h>
 #include <string.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
@@ -45,11 +46,13 @@ static uint8_t *s_read_tx;
 static size_t s_read_len;
 static bool s_read_mode;
 static bool s_read_wait_worker;
+static bool s_peer_ready;
 #define READ_TX_CAP (PROTO_MAX_PAYLOAD + 8192u)
 
 static void reset_read_mode(void) {
     xSemaphoreTake(s_tx_lock, portMAX_DELAY);
     s_read_mode = false;
+    s_peer_ready = false;
     s_read_wait_worker = false;
     if (s_read_tx) {
         memset(s_read_tx, 0, s_read_len);
@@ -159,6 +162,17 @@ static void rx_feed(const uint8_t *d, size_t n) {
                 rx_reset();
                 return;
             }
+            // A read-mode PING is a transport handshake. Prepare the complete
+            // reply before acknowledging the ATT write, without a worker or UI delay.
+            if (s_hdr[0] == CMD_PING && s_rx_len == 0 && s_read_mode) {
+                char pong[64];
+                int len = snprintf(pong, sizeof(pong), "PokeSigner %s fp=%08" PRIx32,
+                                   FW_VERSION, bs_signer_fingerprint());
+                int rc = ble_send(RSP_PONG, (const uint8_t *)pong, len);
+                ble_release_rx();
+                printf("[BLE] PONG preparado: status=%d bytes=%d\n", rc, len);
+                return;
+            }
             s_busy = 1;
             s_cb(s_hdr[0], s_rx, s_rx_len);
             return;  // extra bytes after a complete frame are dropped
@@ -183,6 +197,7 @@ static int chr_access(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt 
             // Legacy clients and constrained boards retain the notify transport.
             if (!s_read_tx) s_read_tx = malloc(READ_TX_CAP);
             if (s_read_tx) rc = os_mbuf_append(ctxt->om, "PSREAD1", 7);
+            printf("[BLE] leitura capacidade: status=%d heap=%s\n", rc, s_read_tx ? "ok" : "indisponivel");
         } else if (!s_read_wait_worker) {
             // Return less than one ATT read response to avoid long-read offsets.
             size_t limit = s_mtu > 2 ? s_mtu - 2 : 20;
@@ -194,9 +209,15 @@ static int chr_access(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt 
                     memmove(s_read_tx, s_read_tx + count, s_read_len - count);
                     s_read_len -= count;
                     memset(s_read_tx + s_read_len, 0, count);
+                    if (!s_peer_ready && s_read_len == 0) {
+                        s_peer_ready = true;
+                        printf("[BLE] resposta lida pelo celular\n");
+                        show_link(UI_SECURE);
+                    }
                 }
             }
         }
+        if (rc) printf("[BLE] erro na leitura TX: %d\n", rc);
         xSemaphoreGive(s_tx_lock);
         return rc ? BLE_ATT_ERR_INSUFFICIENT_RES : 0;
     }
@@ -264,6 +285,10 @@ int ble_send(uint8_t cmd, const uint8_t *payload, size_t len) {
             vTaskDelay(pdMS_TO_TICKS(10));
         }
         off += chunk;
+    }
+    if ((cmd == RSP_PONG || cmd == RSP_INFO) && !s_peer_ready) {
+        s_peer_ready = true;
+        show_link(UI_SECURE);
     }
     return 0;
 }
@@ -360,6 +385,7 @@ static int gap_event(struct ble_gap_event *ev, void *arg) {
         break;
     case BLE_GAP_EVENT_MTU:
         s_mtu = ev->mtu.value;
+        printf("[BLE] MTU=%u\n", (unsigned)s_mtu);
         break;
     case BLE_GAP_EVENT_SUBSCRIBE:
         if (ev->subscribe.attr_handle == s_tx_handle && ev->subscribe.cur_notify) {
@@ -377,7 +403,7 @@ static int gap_event(struct ble_gap_event *ev, void *arg) {
             ble_npl_callout_stop(&s_reconnect_security);
             printf("[BLE] canal cifrado (autenticado=%d, pareado=%d)\n",
                    d.sec_state.authenticated, d.sec_state.bonded);
-            show_link(d.sec_state.authenticated ? UI_SECURE : UI_CONNECTED);
+            show_link(d.sec_state.authenticated ? UI_AUTHENTICATED : UI_CONNECTED);
         } else {
             printf("[BLE] falha na criptografia/pareamento (status=0x%X)\n", ev->enc_change.status);
             show_link(UI_CONNECTED);

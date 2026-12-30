@@ -25,7 +25,7 @@ user approves **on the device**. This document is everything a wallet needs to s
 |---|---|---|
 | Service | `50530001-b5a3-f393-e0a9-50ca5e1d0001` | primary, present in the advertisement |
 | RX (wallet → signer) | `50530002-b5a3-f393-e0a9-50ca5e1d0001` | write, write-without-response; **encrypted + authenticated (MITM) link required** |
-| TX (signer → wallet) | `50530003-b5a3-f393-e0a9-50ca5e1d0001` | notify (read is encrypted/authenticated and returns nothing useful) |
+| TX (signer → wallet) | `50530003-b5a3-f393-e0a9-50ca5e1d0001` | notify; authenticated read for capability negotiation and optional framed responses |
 
 - **Discovery**: scan with a filter on the service UUID. Advertised names are `PS-XXXX`
   (advertisement) and `PokeSigner-XXXX` (scan response); don't rely on the name.
@@ -37,7 +37,16 @@ user approves **on the device**. This document is everything a wallet needs to s
   it in the phone's Bluetooth settings.
 - **One request at a time.** While a request is pending, only the control commands of §4 are accepted;
   anything else gets `0xFF "ocupado"`.
-- Enable notifications on TX **before** sending the first request.
+- After authentication, read TX. If it returns the seven ASCII bytes `PSREAD1`, write
+  `08 00 00 00 00` to RX to enable read transport for this connection. Send PING, then
+  read TX until the complete `0x83` frame is assembled. An empty read means no data is
+  available yet; retry after a short delay. Do not activate CCCD in this mode.
+- Older firmware without this capability uses notifications. Enable notifications on TX
+  before sending PING. A GATT timeout requires a fresh connection, not another operation
+  on the same potentially stalled GATT session.
+- On every new connection, repeat authentication, transport negotiation and PING.
+  Firmware 0.9.17 prepares the read-mode PONG before acknowledging the PING write and
+  distinguishes encrypted links from application communication on its screen.
 
 ## 2. Framing
 
@@ -58,6 +67,7 @@ A frame may be split across any number of writes/notifications. Receivers buffer
 |---|---|---|
 | `0x01` GET_INFO | `[network:1][account:4 LE]`, both optional. network 0 = main, 1 = test; account default 0 | `0x81` JSON (UTF-8) |
 | `0x02` SIGN_PSBT | raw **binary** PSBT (not base64) | zero or more `0x90`, then `0x82` signed PSBT **or** `0xFF` error |
+| `0x08` READ_MODE | empty (only after `PSREAD1`) | no protocol response; successful ATT write acknowledges mode |
 | `0x03` PING | — | `0x83` text, e.g. `PokeSigner 0.6.3 fp=94f97265` |
 
 | Response | Payload |

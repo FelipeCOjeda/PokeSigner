@@ -497,6 +497,7 @@ void ui_idle(ui_link_t link) {
     L_blank(b);
     if (link == UI_USB) L_text(b, P_PURPLE, T_ARROW " MODO CABO");
     else if (link == UI_SECURE) L_text(b, P_GREEN, T_ARROW " CONECTADO");
+    else if (link == UI_AUTHENTICATED) L_text(b, P_PURPLE, T_ARROW " AGUARDA SIGNY");
     else if (link == UI_CONNECTED) L_text(b, P_PURPLE, T_ARROW " PAREANDO...");
     else L_text(b, P_INK, T_ARROW " AGUARDANDO");
     L_blank(b);

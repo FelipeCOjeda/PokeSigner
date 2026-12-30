@@ -26,7 +26,7 @@ int  ui_wait_button(int hold_ms, int timeout_ms, int (*abort_cb)(void));
 int  ui_home_action(int (*abort_cb)(void));
 int  ui_button_down(void);   // any button currently pressed
 
-typedef enum { UI_ADV, UI_CONNECTED, UI_SECURE, UI_USB } ui_link_t;
+typedef enum { UI_ADV, UI_CONNECTED, UI_AUTHENTICATED, UI_SECURE, UI_USB } ui_link_t;
 void ui_set_identity(const char *name, uint32_t fingerprint);
 void ui_idle(ui_link_t link);
 void ui_refresh_idle(void);     // redraws idle screen unless a modal screen is up

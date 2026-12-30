@@ -105,10 +105,10 @@ idf.py -p /dev/ttyACM0 flash monitor
 Ou gravar a imagem pronta (pasta `installer/firmware/<placa>/`):
 
 ```bash
-python -m esptool --chip esp32c6 write_flash 0x0 installer/firmware/c6/bootloader-0.9.16.bin 0x8000 installer/firmware/c6/partition-table-0.9.16.bin 0x10000 installer/firmware/c6/pokesigner-0.9.16.bin
-python -m esptool --chip esp32c3 write_flash 0x0 installer/firmware/c3/bootloader-0.9.16.bin 0x8000 installer/firmware/c3/partition-table-0.9.16.bin 0x10000 installer/firmware/c3/pokesigner-0.9.16.bin
-python -m esptool --chip esp32 write_flash 0x1000 installer/firmware/tdisplay/bootloader-0.9.16.bin 0x8000 installer/firmware/tdisplay/partition-table-0.9.16.bin 0x10000 installer/firmware/tdisplay/pokesigner-0.9.16.bin
-python -m esptool --chip esp32 write_flash 0x1000 installer/firmware/cyd/bootloader-0.9.16.bin 0x8000 installer/firmware/cyd/partition-table-0.9.16.bin 0x10000 installer/firmware/cyd/pokesigner-0.9.16.bin
+python -m esptool --chip esp32c6 write_flash 0x0 installer/firmware/c6/bootloader-0.9.17.bin 0x8000 installer/firmware/c6/partition-table-0.9.17.bin 0x10000 installer/firmware/c6/pokesigner-0.9.17.bin
+python -m esptool --chip esp32c3 write_flash 0x0 installer/firmware/c3/bootloader-0.9.17.bin 0x8000 installer/firmware/c3/partition-table-0.9.17.bin 0x10000 installer/firmware/c3/pokesigner-0.9.17.bin
+python -m esptool --chip esp32 write_flash 0x1000 installer/firmware/tdisplay/bootloader-0.9.17.bin 0x8000 installer/firmware/tdisplay/partition-table-0.9.17.bin 0x10000 installer/firmware/tdisplay/pokesigner-0.9.17.bin
+python -m esptool --chip esp32 write_flash 0x1000 installer/firmware/cyd/bootloader-0.9.17.bin 0x8000 installer/firmware/cyd/partition-table-0.9.17.bin 0x10000 installer/firmware/cyd/pokesigner-0.9.17.bin
 ```
 
 ## Primeiro uso

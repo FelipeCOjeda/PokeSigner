@@ -1413,6 +1413,19 @@ static void show_home_qr(void) {
 #endif
 
 // Opened by holding the button on the idle screen.
+static void reset_ble_pairing(void) {
+    if (!s_ble_on) {
+        ui_msg("BLUETOOTH OFF", "Ligue BLE e reinicie.", NULL, C_YELLOW);
+    } else {
+        const char *choices[] = {"APAGAR", "VOLTAR"};
+        if (ui_pick("APAGAR PAREAMENTOS?", "Somente Bluetooth.", choices, 2, 1) != 0) return;
+        const int rc = ble_forget_bonds();
+        if (!rc) ui_msg("PAREAMENTOS APAGADOS", "Esqueca no celular", "e conecte pelo Signy.", C_GREEN);
+        else ui_msg("FALHA BLUETOOTH", "Confira o log USB.", NULL, C_RED);
+    }
+    while (ui_wait_button(100000, 0, NULL) != BTN_SHORT) {}
+}
+
 static void device_menu(void) {
 #if CONFIG_PS_TOUCH_UI
     uint8_t *card_psbt = NULL;
@@ -1423,8 +1436,8 @@ static void device_menu(void) {
     ui_set_modal(1);
     for (;;) {
 #if CONFIG_PS_TOUCH_UI
-        const char *o[] = {"QR CODE - XPUB BIP 84", s_ble_on ? "DESLIGAR BLE" : "LIGAR BLE", "MICROSD", "TROCAR PIN", "NOVA CARTEIRA", "SAIR"};
-        int r = ui_pick("POKESIGNER", "Watch-only e transporte", o, 6, 0);
+        const char *o[] = {"QR CODE - XPUB BIP 84", s_ble_on ? "DESLIGAR BLE" : "LIGAR BLE", "MICROSD", "TROCAR PIN", "NOVA CARTEIRA", "APAGAR PAREAMENTOS", "SAIR"};
+        int r = ui_pick("POKESIGNER", "Watch-only e transporte", o, 7, 0);
         if (r == 2) {
             const char *err = s_ble_on ? "Desligue BLE e reinicie." : psbt_sd_read(&card_psbt, &card_len);
             if (!err) break;
@@ -1433,8 +1446,8 @@ static void device_menu(void) {
             continue;
         }
 #else
-        const char *o[] = {"QR CODE - XPUB BIP 84", s_ble_on ? "DESLIGAR BLE" : "LIGAR BLE", "TROCAR PIN", "NOVA CARTEIRA", "SAIR"};
-        int r = ui_pick("MENU", "Sparrow e BlueWallet", o, 5, 0);
+        const char *o[] = {"QR CODE - XPUB BIP 84", s_ble_on ? "DESLIGAR BLE" : "LIGAR BLE", "TROCAR PIN", "NOVA CARTEIRA", "APAGAR PAREAMENTOS", "SAIR"};
+        int r = ui_pick("MENU", "Sparrow e BlueWallet", o, 6, 0);
 #endif
         if (r == 0) { show_bip84_qr(); continue; }
         if (r == 1) {
@@ -1455,9 +1468,11 @@ static void device_menu(void) {
 #if CONFIG_PS_TOUCH_UI
         if (r == 3) { change_pin(); continue; }
         if (r == 4) { add_wallet(); continue; }
+        if (r == 5) { reset_ble_pairing(); break; }
 #else
         if (r == 2) { change_pin(); continue; }
         if (r == 3) { add_wallet(); continue; }
+        if (r == 4) { reset_ble_pairing(); break; }
 #endif
         break;
     }

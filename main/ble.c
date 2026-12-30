@@ -299,7 +299,7 @@ int ble_forget_bonds(void) {
 
 static void request_security(uint16_t conn) {
     int rc = ble_gap_security_initiate(conn);
-    if (rc && rc != BLE_HS_EALREADY) printf("[BLE] inicio da seguranca: 0x%X\n", rc);
+    printf("[BLE] inicio da seguranca: 0x%X\n", rc);
 }
 
 static bool has_saved_bond(uint16_t conn) {
@@ -329,11 +329,12 @@ static int gap_event(struct ble_gap_event *ev, void *arg) {
                 ble_gap_terminate(s_conn, BLE_ERR_REM_USER_CONN_TERM);
                 break;
             }
-            // On reconnection, let Android finish GATT setup before requesting encryption.
-            // RX still requires an encrypted, authenticated connection for every command.
+            // Signy reads the authenticated TX capability before subscribing.
+            // Start encryption immediately for a stored bond, before that read.
             if (has_saved_bond(s_conn)) {
-                printf("[BLE] reconexao: aguardando notificacoes\n");
-                if (ble_npl_callout_reset(&s_reconnect_security, ble_npl_time_ms_to_ticks32(8000)) == 0) break;
+                printf("[BLE] reconexao: restaurando criptografia\n");
+                request_security(s_conn);
+                break;
             }
 #if !CONFIG_PS_TOUCH_UI
             // Give the central a chance to initiate its first bond itself.

@@ -1,21 +1,21 @@
 {
   "name": "PokeSigner (CYD / ESP32E E32R28T)",
-  "version": "0.9.13",
+  "version": "0.9.14",
   "new_install_prompt_erase": false,
   "builds": [
     {
       "chipFamily": "ESP32",
       "parts": [
         {
-          "path": "bootloader-0.9.13.bin",
+          "path": "bootloader-0.9.14.bin",
           "offset": 4096
         },
         {
-          "path": "partition-table-0.9.13.bin",
+          "path": "partition-table-0.9.14.bin",
           "offset": 32768
         },
         {
-          "path": "pokesigner-0.9.13.bin",
+          "path": "pokesigner-0.9.14.bin",
           "offset": 65536
         }
       ]

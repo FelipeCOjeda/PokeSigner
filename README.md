@@ -10,7 +10,7 @@ A cada atualização publicada do firmware, aumente `PROJECT_VER` em `CMakeLists
 
 Firmware ESP-IDF que transforma um ESP32 em assinador Bitcoin single-sig.
 O dispositivo exige um PIN de 6 dígitos antes de derivar qualquer chave e suporta
-até 4 carteiras, cada uma com seu próprio PIN distinto. No menu, Nova carteira reinicia para criar ou recuperar a próxima carteira com o BLE desligado e ativa as novas chaves ao finalizar. Trocar carteira reinicia para selecionar outra pelo PIN. Compatível com os perfis ESP32-C3,
+até 4 carteiras, cada uma com seu próprio PIN distinto e um fingerprint BIP84 diferente. O cadastro recusa a mesma identidade ou colisões de fingerprint. O PIN seleciona a carteira e não altera as chaves BIP39. No menu, Nova carteira reinicia para criar ou recuperar a próxima carteira com o BLE desligado e ativa as novas chaves ao finalizar. Trocar carteira reinicia para selecionar outra pelo PIN. Compatível com os perfis ESP32-C3,
 ESP32-C6, ESP32 clássico, ESP32-S3 touch e CYD.
 O celular ([app Signy](https://github.com/FelipeCOjeda/signy) ou outra carteira que implemente o [protocolo aberto](SIGNY-PROTOCOL.md)) envia o PSBT por BLE; o dispositivo mostra os detalhes
 **na tela** (Waveshare ESP32-C6-LCD-1.47) e só assina após você revisar todas as
@@ -105,10 +105,10 @@ idf.py -p /dev/ttyACM0 flash monitor
 Ou gravar a imagem pronta (pasta `installer/firmware/<placa>/`):
 
 ```bash
-python -m esptool --chip esp32c6 write_flash 0x0 installer/firmware/c6/bootloader-0.9.15.bin 0x8000 installer/firmware/c6/partition-table-0.9.15.bin 0x10000 installer/firmware/c6/pokesigner-0.9.15.bin
-python -m esptool --chip esp32c3 write_flash 0x0 installer/firmware/c3/bootloader-0.9.15.bin 0x8000 installer/firmware/c3/partition-table-0.9.15.bin 0x10000 installer/firmware/c3/pokesigner-0.9.15.bin
-python -m esptool --chip esp32 write_flash 0x1000 installer/firmware/tdisplay/bootloader-0.9.15.bin 0x8000 installer/firmware/tdisplay/partition-table-0.9.15.bin 0x10000 installer/firmware/tdisplay/pokesigner-0.9.15.bin
-python -m esptool --chip esp32 write_flash 0x1000 installer/firmware/cyd/bootloader-0.9.15.bin 0x8000 installer/firmware/cyd/partition-table-0.9.15.bin 0x10000 installer/firmware/cyd/pokesigner-0.9.15.bin
+python -m esptool --chip esp32c6 write_flash 0x0 installer/firmware/c6/bootloader-0.9.16.bin 0x8000 installer/firmware/c6/partition-table-0.9.16.bin 0x10000 installer/firmware/c6/pokesigner-0.9.16.bin
+python -m esptool --chip esp32c3 write_flash 0x0 installer/firmware/c3/bootloader-0.9.16.bin 0x8000 installer/firmware/c3/partition-table-0.9.16.bin 0x10000 installer/firmware/c3/pokesigner-0.9.16.bin
+python -m esptool --chip esp32 write_flash 0x1000 installer/firmware/tdisplay/bootloader-0.9.16.bin 0x8000 installer/firmware/tdisplay/partition-table-0.9.16.bin 0x10000 installer/firmware/tdisplay/pokesigner-0.9.16.bin
+python -m esptool --chip esp32 write_flash 0x1000 installer/firmware/cyd/bootloader-0.9.16.bin 0x8000 installer/firmware/cyd/partition-table-0.9.16.bin 0x10000 installer/firmware/cyd/pokesigner-0.9.16.bin
 ```
 
 ## Primeiro uso
@@ -125,7 +125,7 @@ Toque curto = próxima opção, segurar ~0,7 s = escolher (no C3 o GPIO10 volta 
 4. **PASSPHRASE**: nenhuma ou digitada nos botões (ex. `pokemon:74:Geodude`), com revisão.
 5. **PIN**: defina um PIN de 6 dígitos antes de gravar a carteira. Ele será pedido a cada
    inicialização antes de derivar e expor qualquer chave. O PIN digitado seleciona a carteira:
-   o dispositivo suporta até 4 carteiras, cada uma com seu próprio PIN distinto. No menu, Nova carteira reinicia para criar ou recuperar a próxima carteira com o BLE desligado e ativa as novas chaves ao finalizar. Trocar carteira reinicia para selecionar outra pelo PIN.
+   o dispositivo suporta até 4 carteiras, cada uma com seu próprio PIN distinto e um fingerprint BIP84 diferente. O cadastro recusa a mesma identidade ou colisões de fingerprint. O PIN seleciona a carteira e não altera as chaves BIP39. No menu, Nova carteira reinicia para criar ou recuperar a próxima carteira com o BLE desligado e ativa as novas chaves ao finalizar. Trocar carteira reinicia para selecionar outra pelo PIN.
 6. O dispositivo mostra o **fingerprint** e começa a anunciar `PokeSigner-XXXX`.
 
 Placas sem tela continuam com a configuração pelo terminal serial.

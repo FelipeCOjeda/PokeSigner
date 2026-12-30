@@ -448,6 +448,55 @@ static void seed_from_wallet(seed_store_t *s, const wallet_blob_t *w) {
     memcpy(s->pass, w->pass, sizeof(s->pass));
 }
 
+static int derive_wallet_keys(const seed_store_t *s) {
+    char mnemonic[400];
+    uint8_t seed[64];
+    int result = BS_ERR_CRYPTO;
+    if (bs_bip39_from_entropy(s->ent, s->ent_len, mnemonic, sizeof(mnemonic)) == 0) {
+        bs_bip39_seed(mnemonic, s->pass, seed);
+        result = bs_signer_init(seed);
+    }
+    bs_wipe(mnemonic, sizeof(mnemonic));
+    bs_wipe(seed, sizeof(seed));
+    return result;
+}
+
+// Only called during enrollment, before any BLE or signing worker starts.
+// Reject both a repeated root and the rare fingerprint collision so a PIN
+// selects an unambiguous wallet in the companion app.
+static int wallet_identity_conflict(const seed_store_t *candidate) {
+    if (derive_wallet_keys(candidate) != BS_OK) { bs_signer_wipe(); return -1; }
+    const uint32_t fingerprint = bs_signer_fingerprint();
+    char descriptor[256];
+    int result = bs_signer_account_watch(0, 0, 0, 2, descriptor, sizeof(descriptor));
+    bs_signer_wipe();
+    if (result != BS_OK) return -1;
+    for (int i = 0; i < MAX_WALLETS; i++) {
+        wallet_blob_t blob;
+        const int loaded = wallet_load_blob(i, &blob);
+        if (loaded != 0) {
+            bs_wipe(&blob, sizeof(blob));
+            if (loaded == -2) return -1;
+            continue;
+        }
+        seed_store_t previous;
+        seed_from_wallet(&previous, &blob);
+        bs_wipe(&blob, sizeof(blob));
+        result = derive_wallet_keys(&previous);
+        bs_wipe(&previous, sizeof(previous));
+        if (result != BS_OK) { bs_signer_wipe(); return -1; }
+        if (bs_signer_fingerprint() == fingerprint) {
+            char other[256];
+            result = bs_signer_account_watch(0, 0, 0, 2, other, sizeof(other));
+            bs_signer_wipe();
+            if (result != BS_OK) return -1;
+            return strcmp(descriptor, other) == 0 ? 1 : 2;
+        }
+        bs_signer_wipe();
+    }
+    return 0;
+}
+
 static int unlock_wallet(seed_store_t *s) {
     char entered[PIN_LEN + 1] = {0};
     const int count = wallet_count();
@@ -600,6 +649,19 @@ static int create_wallet_before_ble(seed_store_t *active) {
         if (setup_seed_device(&s) != 0) { bs_wipe(&s, sizeof(s)); bs_wipe(pin, sizeof(pin)); return -1; }
     } else {
         if (setup_seed(&s) != 0) { bs_wipe(&s, sizeof(s)); bs_wipe(pin, sizeof(pin)); return -1; }
+    }
+    ui_msg("VALIDANDO CARTEIRA", "Conferindo identidade.", NULL, C_WHITE);
+    const int conflict = wallet_identity_conflict(&s);
+    if (conflict != 0) {
+        if (conflict == 1)
+            ui_msg("CARTEIRA JA EXISTE", "Use o PIN anterior.", NULL, C_RED);
+        else if (conflict == 2)
+            ui_msg("FINGERPRINT REPETIDO", "Escolha outra carteira.", NULL, C_RED);
+        else ui_msg("ERRO", "Falha ao validar.", NULL, C_RED);
+        bs_wipe(&s, sizeof(s));
+        bs_wipe(pin, sizeof(pin));
+        vTaskDelay(pdMS_TO_TICKS(2200));
+        return -1;
     }
     const int saved = wallet_save_seed(idx, &s, pin);
     if (saved != 0) {
@@ -1704,14 +1766,10 @@ void app_main(void) {
     }
     ui_msg("CARREGANDO", "Derivando as chaves...", NULL, C_WHITE);
 
-    char mn[400];
-    uint8_t seed[64];
     printf("Derivando chaves (PBKDF2)...\n");
-    bs_bip39_from_entropy(st.ent, st.ent_len, mn, sizeof(mn));
-    bs_bip39_seed(mn, st.pass, seed);
-    bs_wipe(mn, sizeof(mn)); bs_wipe(&st, sizeof(st));
-    if (bs_signer_init(seed) != BS_OK) { printf("Falha ao iniciar o signer\n"); abort(); }
-    bs_wipe(seed, sizeof(seed));
+    const int derived = derive_wallet_keys(&st);
+    bs_wipe(&st, sizeof(st));
+    if (derived != BS_OK) { printf("Falha ao iniciar o signer\n"); abort(); }
     printf("Carteira ativa: %d | Fingerprint: %08" PRIx32 "\n",
            s_current_wallet + 1, bs_signer_fingerprint());
 
